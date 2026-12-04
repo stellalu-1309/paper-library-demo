@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>文獻書房</title>
+<style>
+/* 單機版基本重置 */
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font:14px system-ui,sans-serif}
+img{max-width:100%}
+[hidden]{display:none!important}
+</style>
+<style>
+/* 版面：一間書房。上方工具列與搜尋；主體是書架，每篇論文是一本書；點書進入書頁，每個欄位旁都掛著原文頁碼。 */
+:root{
+  --bg:#eef1ee; --surface:#fff; --surface-2:#f5f8f6; --ink:#1b2420; --muted:#5c6a63; --line:#d4dbd6;
+  --accent:#1d5a48; --accent-ink:#fff; --accent-soft:#dbece4;
+  --gap:#9a5b0c; --gap-soft:#faefdb; --mine:#5b3f8c; --mine-soft:#ebe4f7;
+  --plank:#6b4f37; --plank-edge:#4c3725; --shelf-back:#e2e7e3;
+  --sci:#2c4a6e; --nat:#6e2c38;
+  --f-display:"Noto Serif TC","Source Han Serif TC","Songti TC","PMingLiU","MingLiU",serif; --f-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono","Cascadia Mono",ui-monospace,Consolas,"Courier New",monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#141a17; --surface:#1c2420; --surface-2:#18201d; --ink:#e3eae6; --muted:#9aa8a1; --line:#2e3a34;
+  --accent:#6cc1a2; --accent-ink:#0f1a15; --accent-soft:#1f3a30;
+  --gap:#e3a54f; --gap-soft:#382b17; --mine:#b9a1e6; --mine-soft:#2b2340;
+  --plank:#5a4330; --plank-edge:#3a2b1e; --shelf-back:#1a221e;
+  --sci:#4a6f9e; --nat:#9e4a5a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141a17; --surface:#1c2420; --surface-2:#18201d; --ink:#e3eae6; --muted:#9aa8a1; --line:#2e3a34;
+  --accent:#6cc1a2; --accent-ink:#0f1a15; --accent-soft:#1f3a30;
+  --gap:#e3a54f; --gap-soft:#382b17; --mine:#b9a1e6; --mine-soft:#2b2340;
+  --plank:#5a4330; --plank-edge:#3a2b1e; --shelf-back:#1a221e;
+  --sci:#4a6f9e; --nat:#9e4a5a; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.68}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1140px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;line-height:1.38;margin:0}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding-block:11px}
+.brand{display:flex;align-items:baseline;gap:9px;background:none;border:0;padding:0;color:inherit}
+.brand b{font-family:var(--f-display);font-size:21px;letter-spacing:.07em}
+.brand span{font-size:12px;color:var(--muted)}
+.searchbox{flex:1 1 400px;min-width:0;display:flex;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);overflow:hidden}
+.searchbox select{border:0;background:transparent;padding:0 6px 0 11px;border-right:1px solid var(--line);color:var(--muted)}
+.searchbox input{flex:1;min-width:0;border:0;background:transparent;padding:9px 11px;outline:none}
+.searchbox button{border:0;background:var(--accent);color:var(--accent-ink);padding:0 15px;font-weight:500}
+.ghost-btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 13px;color:var(--muted)}
+.ghost-btn[aria-current="true"]{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.banner{background:var(--accent-soft);color:var(--accent);font-size:13px}
+.banner .wrap{padding-block:8px}
+main{padding-block:26px 70px}
+
+.intro{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px;margin-bottom:26px}
+.intro div{padding:11px 0 11px 13px;border-left:3px solid var(--accent);font-size:13.5px;color:var(--muted)}
+.intro strong{display:block;color:var(--ink);font-size:14.5px;margin-bottom:1px}
+
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:16px;font-size:13.5px;color:var(--muted)}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{border:0;background:var(--surface);padding:5px 11px;color:var(--muted);font-size:13.5px}
+.seg button[aria-current="true"]{background:var(--accent);color:var(--accent-ink)}
+
+.shelf{margin-bottom:26px}
+.shelf-head{display:flex;align-items:baseline;gap:9px;margin-bottom:7px}
+.shelf-head h2{font-size:17px}
+.shelf-head span{font-size:13px;color:var(--muted)}
+.shelf-body{background:var(--shelf-back);border-radius:4px 4px 0 0;padding:18px 16px 0;overflow-x:auto}
+.books{display:flex;align-items:flex-end;gap:7px;min-height:206px}
+.plank{height:13px;background:var(--plank);border-bottom:4px solid var(--plank-edge);border-radius:0 0 3px 3px}
+.book{position:relative;flex:0 0 auto;width:52px;border:0;border-radius:3px 3px 1px 1px;color:#f3f0e9;padding:11px 0 9px;
+ display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:7px;
+ box-shadow:inset 3px 0 0 rgba(255,255,255,.13),inset -4px 0 0 rgba(0,0,0,.2);transition:transform .18s ease}
+.book:hover,.book:focus-visible{transform:translateY(-9px)}
+.book .t{writing-mode:vertical-rl;font-size:12.5px;line-height:1.3;max-height:148px;overflow:hidden;font-family:var(--f-body)}
+.book .y{font-family:var(--f-mono);font-size:11px;opacity:.85}
+.book .band{position:absolute;left:0;right:0;top:19px;height:2px;background:rgba(255,255,255,.35)}
+
+.back{border:0;background:none;color:var(--accent);padding:0;margin-bottom:14px;font-size:14px}
+.paper{display:grid;grid-template-columns:minmax(0,1fr) 296px;gap:30px;align-items:start}
+@media (max-width:900px){.paper{grid-template-columns:1fr}}
+.ph{padding-bottom:17px;border-bottom:1px solid var(--line);margin-bottom:22px}
+.ph h1{font-size:clamp(20px,2.5vw,27px);margin:7px 0 13px}
+.jtag{display:inline-block;font-size:12px;padding:2px 9px;border-radius:4px;color:#fff}
+dl.meta{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;font-size:14px;margin:0}
+dl.meta dt{color:var(--muted);white-space:nowrap}
+dl.meta dd{margin:0;min-width:0}
+.au{display:inline-flex;gap:5px;align-items:center;margin:0 9px 4px 0;border:0;background:none;padding:0;color:inherit}
+.au u{text-decoration:none;border-bottom:1px dotted var(--muted)}
+.au:hover u{color:var(--accent);border-color:var(--accent)}
+.role{font-size:11px;padding:0 6px;border-radius:3px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.role.c{background:var(--mine-soft);color:var(--mine)}
+section.blk{margin-bottom:30px}
+section.blk>h2{font-size:17.5px;margin-bottom:11px}
+.abs{max-width:66ch;font-size:14.5px}
+.kws{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.kw{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:2px 11px;font-size:13px;color:var(--muted)}
+.kw:hover{border-color:var(--accent);color:var(--accent)}
+.src{font-family:var(--f-mono);font-size:11.5px;border:1px solid var(--line);background:var(--surface-2);border-radius:4px;padding:1px 6px;color:var(--accent);white-space:nowrap;margin-left:6px;vertical-align:1px}
+.src:hover{border-color:var(--accent);background:var(--accent-soft)}
+.gap{display:inline-block;font-size:12.5px;background:var(--gap-soft);color:var(--gap);border-radius:4px;padding:1px 8px}
+
+.exp{background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-bottom:13px;overflow:hidden}
+.exp-h{display:flex;flex-wrap:wrap;gap:7px 12px;align-items:baseline;justify-content:space-between;padding:12px 15px;border-bottom:1px solid var(--line)}
+.exp-h h3{font-size:15.5px}
+.exp-h .en{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.exp-b{padding:12px 15px;display:grid;gap:11px}
+.ani{display:flex;flex-wrap:wrap;gap:5px 18px;font-size:13.5px}
+.ani b{font-weight:500;color:var(--muted);margin-right:4px}
+table.cond{width:100%;border-collapse:collapse;font-size:13.5px}
+table.cond td{border-top:1px solid var(--line);padding:6px 8px 6px 0;vertical-align:top}
+table.cond td:first-child{color:var(--muted);width:36%}
+.res{background:var(--surface-2);border-radius:6px;padding:9px 12px;font-size:14px}
+.res b{display:block;font-size:11.5px;color:var(--muted);font-weight:500;margin-bottom:2px;letter-spacing:.06em}
+
+.refs{list-style:none;padding:0;margin:0;display:grid;gap:7px;font-size:14px}
+.refs li{padding-left:13px;border-left:2px solid var(--line)}
+.refs li.in{border-color:var(--accent)}
+.tagout{font-size:11.5px;color:var(--muted);border:1px dashed var(--line);border-radius:3px;padding:0 6px;margin-left:5px;white-space:nowrap}
+.tagin{font-size:11.5px;color:var(--accent);background:var(--accent-soft);border-radius:3px;padding:0 6px;margin-left:5px}
+
+aside.side{display:grid;gap:16px;align-content:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:13px 15px}
+.panel h3{font-size:14.5px;margin-bottom:9px}
+.note{border-left:3px solid var(--accent);padding:3px 0 3px 10px;margin-bottom:10px;font-size:13.5px}
+.note.mine{border-color:var(--mine)}
+.note .k{font-size:11.5px;color:var(--accent);display:block}
+.note.mine .k{color:var(--mine)}
+.nf{display:grid;gap:7px;margin-top:9px}
+.nf textarea{width:100%;min-height:58px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface-2);resize:vertical;font-size:13.5px}
+.nf .row{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.nf select,.nf input{border:1px solid var(--line);border-radius:6px;padding:4px 7px;background:var(--surface-2);min-width:0;font-size:13px}
+.nf input{width:70px}
+.btn{border:0;background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:6px 13px;font-weight:500;font-size:13.5px}
+.hint{font-size:12.5px;color:var(--muted)}
+
+.rh{margin-bottom:16px}
+.rh h1{font-size:21px;margin-top:4px}
+.tw{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-bottom:22px}
+table.cmp{border-collapse:collapse;width:100%;min-width:760px;font-size:13.5px}
+table.cmp th{text-align:left;font-weight:500;color:var(--muted);background:var(--surface-2);padding:9px 10px;border-bottom:1px solid var(--line);font-size:12.5px;white-space:nowrap}
+table.cmp td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.cmp tr:last-child td{border-bottom:0}
+table.cmp td ul{margin:0;padding-left:16px}
+mark{background:var(--gap-soft);color:inherit;padding:0 2px;border-radius:2px}
+.plist{display:grid;gap:9px}
+.prow{display:grid;grid-template-columns:7px minmax(0,1fr);gap:13px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:11px 14px 11px 0;text-align:left;width:100%;color:inherit}
+.prow .st{border-radius:0 3px 3px 0}
+.prow h3{font-size:15px;margin-bottom:2px}
+.prow p{margin:0;font-size:12.5px;color:var(--muted)}
+.prow:hover{border-color:var(--accent)}
+.empty{padding:26px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:8px}
+
+.figs{border-top:1px dashed var(--line);padding-top:10px}
+.figs>b{display:block;font-size:12px;color:var(--muted);font-weight:500;letter-spacing:.06em;margin-bottom:6px}
+.fig{display:grid;grid-template-columns:62px minmax(0,1fr) auto auto;gap:4px 10px;align-items:baseline;width:100%;text-align:left;
+  border:0;border-top:1px solid var(--line);background:none;padding:7px 0;color:inherit}
+.fig:first-of-type{border-top:0}
+.fig:hover{background:var(--surface-2)}
+.fig .fid{font-family:var(--f-mono);font-size:12.5px;color:var(--accent);font-weight:500}
+.fig .fd{font-size:13.5px;min-width:0}
+.fig .fty{display:flex;gap:4px;flex-wrap:wrap}
+.fig .fty i{font-style:normal;font-size:11px;border-radius:3px;padding:1px 6px;white-space:nowrap;background:var(--surface-2);border:1px solid var(--line);color:var(--muted)}
+.t-mic{background:var(--mine-soft)!important;color:var(--mine)!important;border-color:transparent!important}
+.t-ephys{background:var(--accent-soft)!important;color:var(--accent)!important;border-color:transparent!important}
+.t-wb{background:var(--gap-soft)!important;color:var(--gap)!important;border-color:transparent!important}
+.fig .fp{font-size:11.5px;color:var(--muted)}
+@media (max-width:620px){.fig{grid-template-columns:58px minmax(0,1fr);}.fig .fty,.fig .fp{grid-column:2}}
+.figfilter{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.figfilter button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--muted)}
+.figfilter button[aria-current="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.figgrp{margin-bottom:20px}
+.figgrp h3{font-size:15px;margin-bottom:3px}
+.figgrp>.hint{margin:0 0 8px}
+.figbox{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px 14px 10px}
+.tier{border:1px solid var(--line);border-left:4px solid var(--line);background:var(--surface);border-radius:0 7px 7px 0;padding:11px 14px;margin-bottom:10px}
+.tier-A{border-left-color:var(--accent)}.tier-B{border-left-color:var(--accent)}
+.tier-C{border-left-color:var(--muted)}.tier-D{border-left-color:var(--mine)}
+.tier-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin-bottom:8px}
+.tier-h .lv{font-family:var(--f-mono);font-size:11px;background:var(--surface-2);border:1px solid var(--line);border-radius:3px;padding:0 6px;color:var(--muted)}
+.tier-D .lv{background:var(--mine-soft);color:var(--mine);border-color:var(--mine-soft)}
+.tier-h b{font-size:14.5px;font-weight:500}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:9px}
+.stats div{background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:9px 11px}
+.stats b{display:block;font-family:var(--f-mono);font-size:22px;line-height:1.2}
+.stats span{font-size:12.5px;color:var(--muted)}
+.cited{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:13px 15px;margin-bottom:11px}
+.cited .top{display:flex;flex-wrap:wrap;gap:7px 11px;align-items:baseline;margin-bottom:5px}
+.cnt{font-family:var(--f-mono);font-size:12.5px;background:var(--accent-soft);color:var(--accent);border-radius:4px;padding:1px 8px;white-space:nowrap}
+.cited .ttl{font-size:14.5px;margin-bottom:8px}
+.cited ul{margin:0;padding-left:17px;font-size:13.5px;color:var(--muted)}
+.cited ul li{margin-bottom:3px}
+.verdict{border:1px solid var(--line);border-radius:8px;padding:15px 17px;background:var(--surface);margin-bottom:18px}
+.verdict h3{font-size:16px;margin-bottom:7px}
+.pmrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:9px}
+.pmrow h3{font-size:14.5px;margin-bottom:3px}
+.pmrow .j{font-size:12.5px;color:var(--muted)}
+.pmrow .why{font-size:13px;margin-top:6px;padding-left:10px;border-left:2px solid var(--accent)}
+.pmrow a{color:var(--accent);font-family:var(--f-mono);font-size:12.5px;white-space:nowrap}
+.pmrow.have{border-color:var(--accent);background:var(--accent-soft)}
+.gw{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow-x:auto;margin-bottom:16px}
+.gw svg{display:block;min-width:700px;width:100%;height:auto}
+.gw text{font-family:var(--f-mono);font-size:11px;fill:var(--ink)}
+.gw .lbl{font-family:var(--f-body);font-size:12px}
+.gn{cursor:pointer}
+.gn:hover circle,.gn:focus circle{stroke:var(--ink);stroke-width:2.5}
+
+.overlay{position:fixed;inset:0;background:rgba(10,16,13,.5);z-index:20;display:flex;align-items:center;justify-content:center;
+ padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.modal{background:var(--surface);border-radius:10px;max-width:560px;width:100%;max-height:100%;overflow:auto;padding:19px 21px}
+.modal h2{font-size:17px;margin-bottom:5px}
+.modal .pg{font-family:var(--f-mono);font-size:13px;color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:2px 8px;display:inline-block;margin-bottom:11px}
+.modal .box{background:var(--surface-2);border-left:3px solid var(--accent);padding:10px 13px;border-radius:0 6px 6px 0;font-size:14px;margin-bottom:11px}
+.modal .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:13px}
+.btn.g{background:transparent;color:var(--ink);border:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){.book{transition:none}}
+@media (max-width:640px){.brand span{display:none}.searchbox{flex-basis:100%}}
+</style>
+
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <button class="brand" id="brand" type="button"><b>文獻書房</b><span>只讀你上傳的 PDF</span></button>
+  <form class="searchbox" id="sf" role="search">
+    <select id="scope" aria-label="搜尋範圍">
+      <option value="all">全部</option><option value="exp">實驗</option><option value="cond">實驗條件</option>
+      <option value="author">作者</option><option value="journal">期刊</option><option value="kw">關鍵字</option><option value="fig">圖</option>
+    </select>
+    <input id="q" type="search" placeholder="輸入實驗名稱、條件、作者、期刊或關鍵字" autocomplete="off">
+    <button type="submit">搜尋</button>
+  </form>
+  <button class="ghost-btn" id="fbtn" type="button">圖目錄</button>
+  <button class="ghost-btn" id="gbtn" type="button">關聯圖</button>
+  <button class="ghost-btn" id="pbtn" type="button">PubMed</button>
+</div></header>
+<div class="banner"><div class="wrap" id="banner">書架上的書，是從你給的 PDF 讀出來的。每個欄位後面的頁碼，就是它在原文的位置。</div></div>
+
+<main class="wrap" id="app"></main>
+<div class="overlay" id="ov" hidden><div class="modal" id="md" role="dialog" aria-modal="true"></div></div>
+
+<script>window.LIBRARY_DATA={"papers": [{"id": "p1", "j": "sci", "color": "var(--sci)", "title": "【範例】Lantern-cue training improves tidal maze accuracy in exemplar mice", "zh": "【範例】燈籠線索提升潮汐迷宮準確度", "journal": "範例期刊 A", "cite": "12:101-115", "year": 2031, "date": "2031", "doi": "（虛構資料，沒有 DOI）", "jp": 1, "species": "範例小鼠（虛構）", "topic": "範例迷宮學習", "authors": [["範例作者 A", ["第一作者"]], ["範例作者 B", []], ["範例作者 C", []]], "ap": 1, "affil": "範例大學 範例研究所（虛構單位）", "abs": "We invented a small study in which exemplar mice (strain EX-M1) learned a tidal maze, an eight-arm circular maze in which one arm is baited on each trial. Mice trained with a lantern cue made fewer wrong-arm entries than mice trained without the cue. A later recall test showed that the lantern cue also shortened the time to first entry into the baited arm.", "absNote": "摘要是虛構的示範文字，來自書目檔，不是真實論文。", "pmid": null, "ident": "EX-0001", "fictional": true, "short": "EX-0001 燈籠線索", "kws": ["範例潮汐迷宮任務", "範例燈籠線索回憶測試"], "kwT": [{"lv": "A", "n": "論文自己標的關鍵字", "src": "虛構書目檔裡寫的關鍵字", "items": ["tidal maze", "lantern cue", "exemplar mice", "範例資料"], "none": "PubMed 上這篇沒有關鍵字欄位，這一層是空的。"}, {"lv": "B", "n": "標題與摘要裡的高頻詞", "src": "程式統計，可逐字核對", "items": [], "none": "沒有摘要可以統計。"}, {"lv": "C", "n": "全文高頻術語", "src": "程式統計 PDF 全文，附出現次數", "items": ["tidal maze ×13", "lantern cue ×9", "recall test ×8", "wrong-arm entries ×7", "group ×13", "training ×11", "baited ×9", "exemplar ×7"], "none": "全文抽不到足夠的文字。"}, {"lv": "D", "n": "PubMed 的 MeSH 標引詞", "src": "虛構資料沒有 PubMed 紀錄", "items": [], "none": "這是虛構的示範資料，沒有 PubMed 紀錄，所以沒有 MeSH。", "note": ""}], "exps": [{"n": "範例潮汐迷宮任務", "en": "Tidal maze task", "p": 2, "ani": [["品系", "範例小鼠 EX-M1"], ["性別", "雄"], ["每組隻數", "14 隻"], ["年齡", "正文未提供"]], "cond": [["迷宮", "八條臂，每條 40 cm"], ["獎勵", "糖丸，每次只放在一條臂"], ["訓練", "每天 6 次，連續 10 天"], ["試驗間隔", "3 分鐘"], ["照度", "200 lux"], ["光照週期", "12 小時光／12 小時暗"], ["盲化", "計數的人不知道分組"], ["線索", "實驗組在目標臂上方放小燈籠"], ["飢餓程度", "正文未提供"]], "res": "第 10 天，線索組平均每次試驗進錯臂 0.8 次，對照組 2.1 次。", "resSt": "ok", "rp": 3}, {"n": "範例燈籠線索回憶測試", "en": "Lantern cue recall test", "p": 2, "ani": [["性別", "雄"], ["每組隻數", "正文未提供"]], "cond": [["訓練後間隔", "7 天"], ["測試時的燈籠", "關閉"], ["時間上限", "每隻最多 120 秒"]], "res": "回憶測試中，線索組的中位潛時 18 秒，對照組 41 秒。", "resSt": "ok", "rp": 3}], "pending": false, "disc": "討論未擷取。整理討論段落需要 AI 做語意判斷，目前這條管線只做實驗與條件。", "dp": 1, "refPmids": [], "refIds": ["EX-0101", "EX-0102", "EX-0103", "EX-0104", "EX-0105", "EX-0106", "EX-0107", "EX-0108"], "refStat": {"total": 8, "parsed": 8, "pmid": 8, "hits": 9, "fail": [], "style": "作者-年份，例如 (Smith et al. 2017)", "ok": true, "styleNote": "括號式和內文其他數字不會混淆，引用位置可以可靠算出。"}, "topCited": [{"n": 1, "c": 2, "pg": [1, 3], "pmid": null, "xid": "EX-0101", "t": "Exemplar AB, Sample CD, Placeholder EF (2029) A tidal maze for exemplar mice. Range J 11, 74-88. EX-0101", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 2, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0102", "t": "Sample CD, Placeholder EF (2029) Arm entries and cue strength in invented rodents. Range J 12, 20-31. EX-0102", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 3, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0103", "t": "Specimen GH, Mockup IJ (2028) Cue separation among maze arms. Fiction Rev 5, 301-312. EX-0103", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 4, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0104", "t": "Mockup IJ, Dummy KL, Fictive MN (2029) Baiting schedules for circular mazes. Range J 12, 90-99. EX-0104", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 5, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0105", "t": "Dummy KL, Imaginary OP (2030) Accuracy over repeated trials in a tidal maze. Fiction Rev 7, 44-58. EX-0105", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}], "refNote": "虛構的參考文獻。只有書庫裡的另一本虛構書，才會被認成「引用了那一本」。"}, {"id": "p2", "j": "sci", "color": "var(--nat)", "title": "【範例】Rest interval length shapes tidal maze performance in exemplar mice", "zh": "【範例】休息間隔長短影響潮汐迷宮表現", "journal": "範例期刊 B", "cite": "4:33-47", "year": 2032, "date": "2032", "doi": "（虛構資料，沒有 DOI）", "jp": 1, "species": "範例小鼠（虛構）", "topic": "範例迷宮學習", "authors": [["範例作者 D", ["第一作者"]], ["範例作者 E", []]], "ap": 1, "affil": "範例大學 範例研究所（虛構單位）", "abs": "We invented a study in which exemplar mice (strain EX-M1) ran the tidal maze with either a short or a long rest between trials. Mice with the long rest made fewer wrong-arm entries on the last training day. A separate arena test found no difference in exploration between the two groups.", "absNote": "摘要是虛構的示範文字，來自書目檔，不是真實論文。", "pmid": null, "ident": "EX-0002", "fictional": true, "short": "EX-0002 休息間隔", "kws": ["範例潮汐迷宮任務", "範例開放場域測試"], "kwT": [{"lv": "A", "n": "論文自己標的關鍵字", "src": "虛構書目檔裡寫的關鍵字", "items": ["tidal maze", "rest interval", "open arena", "範例資料"], "none": "PubMed 上這篇沒有關鍵字欄位，這一層是空的。"}, {"lv": "B", "n": "標題與摘要裡的高頻詞", "src": "程式統計，可逐字核對", "items": [], "none": "沒有摘要可以統計。"}, {"lv": "C", "n": "全文高頻術語", "src": "程式統計 PDF 全文，附出現次數", "items": ["tidal maze ×13", "arena test ×7", "maze task ×7", "open arena ×7", "rest ×10", "group ×8", "exemplar ×6", "invented ×6"], "none": "全文抽不到足夠的文字。"}, {"lv": "D", "n": "PubMed 的 MeSH 標引詞", "src": "虛構資料沒有 PubMed 紀錄", "items": [], "none": "這是虛構的示範資料，沒有 PubMed 紀錄，所以沒有 MeSH。", "note": ""}], "exps": [{"n": "範例潮汐迷宮任務", "en": "Tidal maze task", "p": 2, "ani": [["品系", "範例小鼠 EX-M1"], ["性別", "雄"], ["每組隻數", "10 隻"], ["年齡", "正文未提供"]], "cond": [["迷宮", "八條臂，每條 40 cm"], ["獎勵", "糖丸，每次只放在一條臂"], ["訓練", "每天 4 次，連續 8 天"], ["試驗間的休息", "短休息組 2 分鐘，長休息組 10 分鐘"], ["照度", "90 lux"], ["線索", "所有小鼠都有燈籠"], ["盲化", "正文未提供"]], "res": "第 8 天，短休息組平均每次試驗進錯臂 1.9 次，長休息組 1.1 次。", "resSt": "ok", "rp": 3}, {"n": "範例開放場域測試", "en": "Open arena test", "p": 2, "ani": [["每組隻數", "10 隻"], ["年齡", "正文未提供"]], "cond": [["場域", "正方形，邊長 60 cm"], ["時間", "5 分鐘"], ["紀錄方式", "頂上的攝影機記錄移動距離"]], "res": "兩組的平均移動距離都是 14 公尺，沒有差別。", "resSt": "ok", "rp": 3}], "pending": false, "disc": "討論未擷取。整理討論段落需要 AI 做語意判斷，目前這條管線只做實驗與條件。", "dp": 1, "refPmids": [], "refIds": ["EX-0001", "EX-0101", "EX-0102", "EX-0103", "EX-0109", "EX-0110", "EX-0111"], "refStat": {"total": 7, "parsed": 7, "pmid": 7, "hits": 11, "fail": [], "style": "方括號數字，例如 [10–12]", "ok": true, "styleNote": "括號式和內文其他數字不會混淆，引用位置可以可靠算出。"}, "topCited": [{"n": 2, "c": 2, "pg": [1, 3], "pmid": null, "xid": "EX-0102", "t": "Sample CD, Placeholder EF. Arm entries and cue strength in invented rodents. Range J 2029;12:20-31. EX-0102", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 4, "c": 2, "pg": [1, 3], "pmid": null, "xid": "EX-0109", "t": "Proxy YZ, Token AA et al. Rest between trials and maze accuracy. Pause Letters 2031;2:8-19. EX-0109", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 5, "c": 2, "pg": [1, 3], "pmid": null, "xid": "EX-0110", "t": "Hypothetic BB, Simulated CC. Distance travelled in square arenas. Pause Letters 2030;1:60-71. EX-0110", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 6, "c": 2, "pg": [1, 3], "pmid": null, "xid": "EX-0111", "t": "de Mock DD, Sham EE et al. Spacing of trials in circular mazes. Pause Letters 2032;3:1-12. EX-0111", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 1, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0101", "t": "Exemplar AB, Sample CD, Placeholder EF et al. A tidal maze for exemplar mice. Range J 2029;11:74-88. EX-0101", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}], "refNote": "虛構的參考文獻。只有書庫裡的另一本虛構書，才會被認成「引用了那一本」。"}, {"id": "p3", "j": "sci", "color": "#4a7c59", "title": "【範例】A replication of tidal maze accuracy and lantern cue recall under dim light", "zh": "【範例】昏暗光線下重複潮汐迷宮與燈籠線索回憶", "journal": "範例期刊 C", "cite": "9:210-224", "year": 2033, "date": "2033", "doi": "（虛構資料，沒有 DOI）", "jp": 1, "species": "範例小鼠（虛構）", "topic": "範例迷宮學習", "authors": [["範例作者 F", ["第一作者"]], ["範例作者 G", []], ["範例作者 H", []]], "ap": 1, "affil": "範例大學 範例研究所（虛構單位）", "abs": "We invented a replication of an earlier invented study of lantern-cue training. Exemplar mice (strain EX-M1) were trained in the tidal maze under dim light. The cue group again made fewer wrong-arm entries than the control group, and recall of the lantern cue was again faster in the cue group.", "absNote": "摘要是虛構的示範文字，來自書目檔，不是真實論文。", "pmid": null, "ident": "EX-0003", "fictional": true, "short": "EX-0003 昏暗重複", "kws": ["範例潮汐迷宮任務", "範例燈籠線索回憶測試"], "kwT": [{"lv": "A", "n": "論文自己標的關鍵字", "src": "虛構書目檔裡寫的關鍵字", "items": ["tidal maze", "lantern cue", "dim light", "replication", "範例資料"], "none": "PubMed 上這篇沒有關鍵字欄位，這一層是空的。"}, {"lv": "B", "n": "標題與摘要裡的高頻詞", "src": "程式統計，可逐字核對", "items": ["cue"], "none": "沒有摘要可以統計。"}, {"lv": "C", "n": "全文高頻術語", "src": "程式統計 PDF 全文，附出現次數", "items": ["tidal maze ×12", "dim light ×7", "lantern cue ×6", "wrong-arm entries ×6", "group ×12", "recall ×9", "invented ×7", "per ×7"], "none": "全文抽不到足夠的文字。"}, {"lv": "D", "n": "PubMed 的 MeSH 標引詞", "src": "虛構資料沒有 PubMed 紀錄", "items": [], "none": "這是虛構的示範資料，沒有 PubMed 紀錄，所以沒有 MeSH。", "note": ""}], "exps": [{"n": "範例潮汐迷宮任務", "en": "Tidal maze task", "p": 2, "ani": [["品系", "範例小鼠 EX-M1"], ["性別", "雄"], ["每組隻數", "12 隻"], ["年齡", "12 週齡"]], "cond": [["迷宮", "八條臂，每條 40 cm"], ["獎勵", "糖丸，每次只放在一條臂"], ["訓練", "每天 6 次，連續 10 天"], ["試驗間隔", "5 分鐘"], ["照度", "50 lux（昏暗）"], ["盲化", "看影片計分的人不知道分組"]], "res": "第 10 天，線索組平均每次試驗進錯臂 1.2 次，對照組 2.6 次。", "resSt": "ok", "rp": 3}, {"n": "範例燈籠線索回憶測試", "en": "Lantern cue recall test", "p": 2, "ani": [["年齡", "12 週齡"], ["每組隻數", "正文未提供"]], "cond": [["訓練後間隔", "14 天"], ["測試時的燈籠", "關閉"], ["時間上限", "每隻最多 90 秒"]], "res": "中位潛時：線索組 25 秒，對照組 52 秒。", "resSt": "ok", "rp": 3}], "pending": false, "disc": "討論未擷取。整理討論段落需要 AI 做語意判斷，目前這條管線只做實驗與條件。", "dp": 1, "refPmids": [], "refIds": ["EX-0001", "EX-0005", "EX-0102", "EX-0104", "EX-0105", "EX-0109", "EX-0110", "EX-0111"], "refStat": {"total": 8, "parsed": 8, "pmid": 8, "hits": 11, "fail": [], "style": "括號數字，例如 (17)", "ok": true, "styleNote": "括號式和內文其他數字不會混淆，引用位置可以可靠算出。"}, "topCited": [{"n": 1, "c": 3, "pg": [1, 3], "pmid": null, "xid": "EX-0001", "t": "範例作者 A, 範例作者 B, 範例作者 C. Lantern-cue training improves tidal maze accuracy in exemplar mice. 範例期刊 A. 2031;12:101-115. EX-0001", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 8, "c": 2, "pg": [1, 3], "pmid": null, "xid": "EX-0005", "t": "範例作者 I, 範例作者 J. A conceptual framework for cue use under low light. 範例期刊 B. 2032;4:70-95. EX-0005", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 2, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0102", "t": "Sample CD, Placeholder EF. Arm entries and cue strength in invented rodents. Range J. 2029;12:20-31. EX-0102", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 3, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0104", "t": "Mockup IJ, Dummy KL, Fictive MN. Baiting schedules for circular mazes. Range J. 2029;12:90-99. EX-0104", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 4, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0109", "t": "Proxy YZ, Token AA. Rest between trials and maze accuracy. Pause Letters. 2031;2:8-19. EX-0109", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}], "refNote": "虛構的參考文獻。只有書庫裡的另一本虛構書，才會被認成「引用了那一本」。"}, {"id": "p4", "j": "sci", "color": "#8a5a2b", "title": "【範例】Pellet foraging in exemplar rats follows a daily rhythm", "zh": "【範例】範例大鼠的顆粒覓食有日週節律", "journal": "範例期刊 A", "cite": "13:55-68", "year": 2032, "date": "2032", "doi": "（虛構資料，沒有 DOI）", "jp": 1, "species": "範例大鼠（虛構）", "topic": "範例覓食節律", "authors": [["範例作者 K", ["第一作者"]], ["範例作者 L", []]], "ap": 1, "affil": "範例大學 範例研究所（虛構單位）", "abs": "We invented a study of pellet foraging in exemplar rats. Foraging peaked at the start of the dark phase and fell steadily afterwards. The pattern was weaker in rats housed under constant dim light.", "absNote": "摘要是虛構的示範文字，來自書目檔，不是真實論文。", "pmid": null, "ident": "EX-0004", "fictional": true, "short": "EX-0004 覓食節律", "kws": [], "kwT": [{"lv": "A", "n": "論文自己標的關鍵字", "src": "虛構書目檔裡寫的關鍵字", "items": ["foraging", "daily rhythm", "exemplar rats", "範例資料"], "none": "PubMed 上這篇沒有關鍵字欄位，這一層是空的。"}, {"lv": "B", "n": "標題與摘要裡的高頻詞", "src": "程式統計，可逐字核對", "items": [], "none": "沒有摘要可以統計。"}, {"lv": "C", "n": "全文高頻術語", "src": "程式統計 PDF 全文，附出現次數", "items": ["dim light ×6", "constant dim ×4", "rhythm notes ×4", "dark phase ×3", "foraging ×9", "exemplar ×6", "invented ×6", "pellets ×4"], "none": "全文抽不到足夠的文字。"}, {"lv": "D", "n": "PubMed 的 MeSH 標引詞", "src": "虛構資料沒有 PubMed 紀錄", "items": [], "none": "這是虛構的示範資料，沒有 PubMed 紀錄，所以沒有 MeSH。", "note": ""}], "exps": [], "pending": true, "disc": "討論未擷取。整理討論段落需要 AI 做語意判斷，目前這條管線只做實驗與條件。", "dp": 1, "refPmids": [], "refIds": ["EX-0001", "EX-0101", "EX-0112", "EX-0113", "EX-0114", "EX-0115"], "refStat": {"total": 6, "parsed": 6, "pmid": 6, "hits": 5, "fail": [], "style": "上標數字，例如 memory⁵,⁶", "ok": false, "styleNote": "上標抽成純文字後會和統計數字混在一起，規則收得很緊，寧可漏抓也不要錯抓。"}, "topCited": [{"n": 1, "c": 2, "pg": [1, 2], "pmid": null, "xid": "EX-0101", "t": "Exemplar, A. B., Sample, C. D. & Placeholder, E. F. A tidal maze for exemplar mice. Range J 11, 74-88 (2029). EX-0101", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 3, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0114", "t": "Faux, W. X., Synthetic, U. V. Cue use in exemplar rats. Rhythm Notes 3, 40-52 (2031). EX-0114", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 5, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0112", "t": "Token, A. A., Proxy, Y. Z. Light and the timing of foraging. Rhythm Notes 4, 22-35 (2032). EX-0112", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 6, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0115", "t": "Imaginary, O. P., Fictive, M. N. Dim light and activity peaks. Rhythm Notes 4, 36-47 (2032). EX-0115", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}], "refNote": "虛構的參考文獻。只有書庫裡的另一本虛構書，才會被認成「引用了那一本」。"}, {"id": "p5", "j": "sci", "color": "#5b4b8a", "title": "【範例】A conceptual framework for cue use under low light", "zh": "【範例】低光下線索使用的概念架構", "journal": "範例期刊 B", "cite": "4:70-95", "year": 2032, "date": "2032", "doi": "（虛構資料，沒有 DOI）", "jp": 1, "species": "不適用（理論文章）", "topic": "範例迷宮學習", "authors": [["範例作者 I", ["第一作者"]], ["範例作者 J", []]], "ap": 1, "affil": "範例大學 範例研究所（虛構單位）", "abs": "This invented article is purely conceptual. It proposes a framework in which spatial cues gain weight as ambient light falls. No experiments are reported and no animals were used.", "absNote": "摘要是虛構的示範文字，來自書目檔，不是真實論文。", "pmid": null, "ident": "EX-0005", "fictional": true, "short": "EX-0005 理論架構", "kws": [], "kwT": [{"lv": "A", "n": "論文自己標的關鍵字", "src": "虛構書目檔裡寫的關鍵字", "items": ["cue weighting", "low light", "framework", "範例資料"], "none": "PubMed 上這篇沒有關鍵字欄位，這一層是空的。"}, {"lv": "B", "n": "標題與摘要裡的高頻詞", "src": "程式統計，可逐字核對", "items": [], "none": "沒有摘要可以統計。"}, {"lv": "C", "n": "全文高頻術語", "src": "程式統計 PDF 全文，附出現次數", "items": ["proxy token ×3", "pause letters ×3", "framework ×6", "cue ×6", "light ×6", "invented ×5", "cues ×4"], "none": "全文抽不到足夠的文字。"}, {"lv": "D", "n": "PubMed 的 MeSH 標引詞", "src": "虛構資料沒有 PubMed 紀錄", "items": [], "none": "這是虛構的示範資料，沒有 PubMed 紀錄，所以沒有 MeSH。", "note": ""}], "exps": [], "pending": false, "disc": "討論未擷取。整理討論段落需要 AI 做語意判斷，目前這條管線只做實驗與條件。", "dp": 1, "refPmids": [], "refIds": ["EX-0101", "EX-0102", "EX-0103", "EX-0109", "EX-0110", "EX-0111"], "refStat": {"total": 6, "parsed": 6, "pmid": 6, "hits": 7, "fail": [], "style": "作者-年份，例如 (Smith et al. 2017)", "ok": true, "styleNote": "括號式和內文其他數字不會混淆，引用位置可以可靠算出。"}, "topCited": [{"n": 4, "c": 2, "pg": [1, 2], "pmid": null, "xid": "EX-0109", "t": "Proxy YZ, Token AA. 2031. Rest between trials and maze accuracy. Pause Letters 2: 8-19. EX-0109", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 1, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0101", "t": "Exemplar AB, Sample CD. 2029. A tidal maze for exemplar mice. Range J 11: 74-88. EX-0101", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 2, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0103", "t": "Specimen GH, Mockup IJ. 2028. Cue separation among maze arms. Fiction Rev 5: 301-312. EX-0103", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 3, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0102", "t": "Sample CD, Placeholder EF. 2029. Arm entries and cue strength in invented rodents. Range J 12: 20-31. EX-0102", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 5, "c": 1, "pg": [2], "pmid": null, "xid": "EX-0110", "t": "Hypothetic BB, Simulated CC. 2030. Distance travelled in square arenas. Pause Letters 1: 60-71. EX-0110", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}], "refNote": "虛構的參考文獻。只有書庫裡的另一本虛構書，才會被認成「引用了那一本」。"}], "figs": [{"pid": "p1", "id": "1A", "fig": 1, "p": 3, "ty": ["flow"], "d": "Tidal maze task: timeline of 10 training days followed by a recall test 7 days later", "ex": "範例潮汐迷宮任務"}, {"pid": "p1", "id": "1B", "fig": 1, "p": 3, "ty": ["flow"], "d": "Tidal maze task: schematic of the eight-arm maze with the lantern light above the baited arm", "ex": "範例潮汐迷宮任務"}, {"pid": "p1", "id": "2A", "fig": 2, "p": 3, "ty": ["bar"], "d": "Tidal maze task: bar graph of wrong-arm entries per trial on day 10 in the cue and control groups, mean ± s.e.m", "ex": "範例潮汐迷宮任務"}, {"pid": "p1", "id": "2B", "fig": 2, "p": 3, "ty": ["flow"], "d": "Tidal maze task: line plot of wrong-arm entries per trial across the 10 training days", "ex": "範例潮汐迷宮任務"}, {"pid": "p1", "id": "3A", "fig": 3, "p": 3, "ty": ["bar"], "d": "Lantern cue recall test: bar graph of latency to first entry into the baited arm", "ex": "範例燈籠線索回憶測試"}, {"pid": "p1", "id": "3B", "fig": 3, "p": 3, "ty": ["heat"], "d": "Lantern cue recall test: heat map of arm visits during the recall test, color-coded by number of visits", "ex": "範例燈籠線索回憶測試"}, {"pid": "p2", "id": "1A", "fig": 1, "p": 3, "ty": ["flow"], "d": "Tidal maze task: schematic of the short-rest and long-rest schedules", "ex": "範例潮汐迷宮任務"}, {"pid": "p2", "id": "1B", "fig": 1, "p": 3, "ty": ["flow"], "d": "Tidal maze task: timeline of 8 training days and the open arena test", "ex": "範例潮汐迷宮任務"}, {"pid": "p2", "id": "2A", "fig": 2, "p": 3, "ty": ["flow"], "d": "Tidal maze task: line plot of wrong-arm entries per trial across the 8 training days in both groups", "ex": "範例潮汐迷宮任務"}, {"pid": "p2", "id": "2B", "fig": 2, "p": 3, "ty": ["bar"], "d": "Tidal maze task: bar graph of wrong-arm entries per trial on day 8, mean ± s.e.m", "ex": "範例潮汐迷宮任務"}, {"pid": "p2", "id": "3A", "fig": 3, "p": 3, "ty": ["traj"], "d": "Open arena test: trajectory of one mouse from each group", "ex": "範例開放場域測試"}, {"pid": "p2", "id": "3B", "fig": 3, "p": 3, "ty": ["bar"], "d": "Open arena test: bar graph of distance travelled in 5 min", "ex": "範例開放場域測試"}, {"pid": "p3", "id": "1A", "fig": 1, "p": 3, "ty": ["flow"], "d": "Tidal maze task: timeline of 10 training days under dim light followed by a recall test 14 days later", "ex": "範例潮汐迷宮任務"}, {"pid": "p3", "id": "2A", "fig": 2, "p": 3, "ty": ["bar"], "d": "Tidal maze task: bar graph of wrong-arm entries per trial on day 10, mean ± s.e.m", "ex": "範例潮汐迷宮任務"}, {"pid": "p3", "id": "2B", "fig": 2, "p": 3, "ty": ["flow"], "d": "Tidal maze task: line plot of wrong-arm entries per trial across the 10 training days", "ex": "範例潮汐迷宮任務"}, {"pid": "p3", "id": "3A", "fig": 3, "p": 3, "ty": ["bar"], "d": "Lantern cue recall test: bar graph of latency to first entry into the baited arm", "ex": "範例燈籠線索回憶測試"}, {"pid": "p4", "id": "1A", "fig": 1, "p": 2, "ty": ["flow"], "d": "Line plot of pellets collected per hour over 24 h", "ex": "未對應到實驗"}, {"pid": "p4", "id": "1B", "fig": 1, "p": 2, "ty": ["bar"], "d": "Bar graph of pellets collected in the first hour of the dark phase", "ex": "未對應到實驗"}, {"pid": "p4", "id": "2A", "fig": 2, "p": 2, "ty": ["flow"], "d": "Line plot of pellets per hour under constant dim light", "ex": "未對應到實驗"}], "demo": true, "notes": {"p1": [{"k": "論文說的", "p": 3, "t": "第 10 天線索組平均進錯臂 0.8 次，對照組 2.1 次（虛構數字）。"}, {"k": "我的推論", "t": "如果燈籠只是讓小鼠更快認出目標臂，那拿掉燈籠後差異應該會消失——這是我自己想的，論文沒有這樣寫（虛構範例筆記）。"}], "p3": [{"k": "論文說的", "p": 2, "t": "這篇的照度是 50 lux，比 EX-0001 的 200 lux 暗很多（虛構數字）。"}, {"k": "我的推論", "t": "兩篇結論方向一致，但照度、試驗間隔和回憶間隔都不同，不能直接說「重複成功」——這是我自己的推論（虛構範例筆記）。"}]}};</script>
+<script>
+
+// 圖的分類。類型是從圖說文字判讀的，標示為系統判讀。
+const FT={mic:"顯微鏡／螢光圖",ephys:"電生理紀錄",bar:"長條圖／盒鬚圖",line:"折線圖",heat:"熱圖",traj:"軌跡圖",venn:"文氏圖",flow:"流程／示意圖",wb:"西方墨點 band"};
+// 這份樣板本身不含任何論文資料。資料由 step3_build.py 產生書房時注入 window.LIBRARY_DATA；
+// 沒有資料（直接打開 index.html）就顯示「尚未產生書房」的說明，不會一片空白。
+const LIB=(typeof window!=="undefined" && window.LIBRARY_DATA) || null;
+const USING_LIB=!!(LIB && Array.isArray(LIB.papers) && LIB.papers.length);
+const DEMO=USING_LIB&&LIB.demo===true;   // 整個書庫都是虛構示範資料
+const P=USING_LIB?LIB.papers:[];
+const FIGS=USING_LIB&&Array.isArray(LIB.figs)?LIB.figs:[];
+const figsOf=(pid,ex)=>FIGS.filter(f=>f.pid===pid&&(!ex||f.ex===ex));
+// 書目編號：真的 PMID（純數字）才有 PubMed 連結；虛構編號（EX-0001）只顯示文字，不產生壞掉的連結
+const isPmid=s=>/^\d{1,9}$/.test(String(s||""));
+const idLink=(s,extra)=>isPmid(s)?`<a href="https://pubmed.ncbi.nlm.nih.gov/${esc(s)}/" target="_blank" rel="noopener" style="color:var(--accent);${extra||""}">${esc(s)}</a>`
+  :`<span class="mono">${esc(s)}</span>`;
+const lbl=p=>p.short||(p.zh||"").slice(0,16);
+
+const $=s=>document.querySelector(s), app=$("#app");
+let view={t:"shelf",by:"topic"}, notes={};
+const startNotes=()=>JSON.parse(JSON.stringify((USING_LIB&&LIB.notes)||{}));
+const NKEY=DEMO?"pl-notes-demo":"pl-notes";
+try{notes=JSON.parse(localStorage.getItem(NKEY)||"null")||startNotes()}catch(e){notes=startNotes()}
+const save=()=>{try{localStorage.setItem(NKEY,JSON.stringify(notes))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const src=(id,p,label)=>`<button class="src" data-src="${id}:${p}:${esc(label||"")}">p.${p}</button>`;
+const gap=t=>/未提供|未擷取|未對應/.test(t)?`<span class="gap">${esc(t)}</span>`:esc(t);
+// 通過核對的和沒通過的不能長一樣，否則這套檢查等於白做
+const WARN=`<span class="gap" style="margin-left:6px">待確認</span>`;
+const val=(v,st)=>gap(v)+(st==="warn"?WARN:"");
+
+function shelves(){
+  const by=view.by, g={};
+  P.forEach(p=>{const k=by==="topic"?p.topic:by==="journal"?p.journal:by==="year"?String(p.year):p.species;(g[k]=g[k]||[]).push(p)});
+  return Object.entries(g);
+}
+function renderShelf(){
+  const segs=[["topic","主題"],["journal","期刊"],["year","年份"],["species","物種"]];
+  app.innerHTML=`
+  <div class="intro">
+    <div><strong>${DEMO?"只有書庫裡的":"只有你上傳的"}</strong>書庫裡只有這 ${P.length} 本${DEMO?"（全部是虛構的）":""}。系統不會上網補資料，也不會替沒上傳的參考文獻建書。</div>
+    <div><strong>每格都有頁碼</strong>作者、條件、結果後面的 p.N 可以點，會告訴你這筆資料出現在原文第幾頁。</div>
+    <div><strong>找不到就說找不到</strong>原文沒寫的（像隻數、鼠齡）標成「正文未提供」，不猜、不填。</div>
+    <div><strong>論點分兩色</strong>筆記分「論文說的」和「我的推論」，以後不會再搞混是誰說的。</div>
+  </div>
+  <div class="bar"><span>書架排列依據</span>
+    <div class="seg">${segs.map(([k,n])=>`<button type="button" data-by="${k}" aria-current="${view.by===k}">${n}</button>`).join("")}</div>
+    <span style="margin-left:auto">${P.length} 本書 · ${P.reduce((n,p)=>n+p.exps.length,0)} 個實驗 · ${FIGS.length} 個圖面板 · ${DEMO?"全部是虛構示範資料":"全部來自你的 PDF"}</span></div>
+  ${shelves().map(([k,ps])=>`
+    <div class="shelf"><div class="shelf-head"><h2>${esc(k)}</h2><span>${ps.length} 本</span></div>
+    <div class="shelf-body"><div class="books">${ps.map(p=>`
+      <button class="book" data-open="${p.id}" style="background:${p.color};height:${150+p.exps.length*4}px" title="${esc(p.title)}">
+        <span class="band"></span><span class="t">${esc(p.zh)}</span><span class="y">${p.year}</span></button>`).join("")}
+    </div></div><div class="plank"></div></div>`).join("")}
+  <p class="hint">書的高度對應擷取到的實驗數量，這是為了讓你一眼看出哪本資訊比較多，不代表論文品質。</p>`;
+}
+
+function figBlock(pid,ex){
+  const fs=figsOf(pid,ex);
+  if(!fs.length)return `<p class="hint" style="margin:0">這個實驗在原文裡沒有對應的圖。</p>`;
+  return `<div class="figs"><b>這個實驗的圖（${fs.length}）</b>
+    ${fs.map(f=>`<button class="fig" data-fig="${pid}:${f.id}">
+      <span class="fid">Fig. ${f.id}</span><span class="fd">${esc(f.d)}</span>
+      <span class="fty">${f.ty.map(t=>`<i class="t-${t}">${FT[t]}</i>`).join("")}</span>
+      <span class="fp mono">p.${f.p}</span></button>`).join("")}</div>`;
+}
+
+function renderPaper(id){
+  const p=P.find(x=>x.id===id);
+  const other=P.find(x=>x.id!==id);
+  // 這本和別本共同做過的實驗（用實驗名稱比對，純字串比較，不猜）
+  const mine=new Set(p.exps.map(e=>e.n));
+  const shared=[...new Set(P.filter(x=>x.id!==p.id).flatMap(x=>x.exps.map(e=>e.n)))].filter(n=>mine.has(n));
+  app.innerHTML=`<button class="back" data-back>← 回書架</button>
+  <div class="paper"><div>
+    <div class="ph">
+      <span class="jtag" style="background:${p.color}">${esc(p.journal)}</span>
+      <h1>${esc(p.title)}</h1>
+      <dl class="meta">
+        <dt>中文題名</dt><dd>${esc(p.zh)}<span class="gap">系統整理，非原文</span></dd>
+        <dt>作者</dt><dd>${p.authors.map((a,i)=>`<button class="au" data-au="${esc(a[0])}"><u>${esc(a[0])}</u>${a[1].map(r=>`<span class="role${r==="通訊作者"?" c":""}">${r}</span>`).join("")}</button>`).join("")}${src(p.id,p.ap,"作者名單")}</dd>
+        <dt>單位</dt><dd>${esc(p.affil)}${src(p.id,p.ap,"作者單位")}</dd>
+        <dt>期刊出處</dt><dd>${esc(p.journal)} ${esc(p.cite)}，${esc(p.date)}${src(p.id,p.jp,"期刊卷期")}</dd>
+        <dt>DOI</dt><dd class="mono">${esc(p.doi)}${src(p.id,p.jp,"DOI")}</dd>
+        <dt>實驗物種</dt><dd>${esc(p.species)}</dd>
+      </dl>
+    </div>
+    <section class="blk"><h2>摘要</h2>
+      <p class="abs">${esc(p.abs)}${src(p.id,1,"摘要")}</p>
+      <p class="hint">${esc(p.absNote)}</p>
+    </section>
+    <section class="blk"><h2>關鍵字</h2>
+      <p class="hint" style="margin-bottom:11px">關鍵字分四層，每一層標清楚是誰給的。層級越上面越接近「作者本人的話」，越下面越是系統或第三方整理的。</p>
+      ${p.kwT.map(t=>`<div class="tier tier-${t.lv}">
+        <div class="tier-h"><span class="lv">${t.lv}</span><b>${esc(t.n)}</b><span class="hint">來源：${esc(t.src)}</span></div>
+        ${t.items.length?`<div class="kws">${t.items.map(k=>`<button class="kw" data-kw="${esc(k.replace(/ [×★].*$/,""))}">${esc(k)}</button>`).join("")}</div>`
+          :`<p class="gap" style="margin:0">${esc(t.none)}</p>`}
+        ${t.note?`<p class="hint" style="margin:7px 0 0">${esc(t.note)}</p>`:""}
+      </div>`).join("")}
+    </section>
+    <section class="blk"><h2>做了哪些實驗（${p.pending?"尚未擷取":p.exps.length+" 項"}）</h2>
+      ${p.pending?`<p class="gap" style="display:block;padding:10px 12px">這本書目前只有書目和參考文獻，<b>實驗與條件還沒擷取</b>。需要 AI 那一步（照 EXTRACT_PROMPT.md），做完再跑一次 run.py。這不代表這篇沒有做實驗。</p>`:""}
+      ${p.exps.map(e=>`<div class="exp">
+        <div class="exp-h"><h3>${esc(e.n)}</h3><span class="en">${esc(e.en)}${src(p.id,e.p,e.n+"：方法")}</span></div>
+        <div class="exp-b">
+          <div class="ani">${e.ani.map(([k,v,st])=>`<span><b>${esc(k)}</b>${val(v,st)}</span>`).join("")}</div>
+          <table class="cond"><tbody>${e.cond.map(([k,v,st])=>`<tr><td>${esc(k)}</td><td>${val(v,st)}</td></tr>`).join("")}</tbody></table>
+          <div class="res"><b>結果</b>${esc(e.res)}${e.resSt==="warn"?WARN:""}${src(p.id,e.rp,e.n+"：結果")}</div>
+          ${figBlock(p.id,e.n)}
+        </div></div>`).join("")}
+    </section>
+    <section class="blk"><h2>討論</h2><p class="abs">${esc(p.disc)}${src(p.id,p.dp,"討論")}</p></section>
+    <section class="blk"><h2>參考文獻</h2>
+      <div class="stats">
+        <div><b>${p.refStat.total}</b><span>原文條數</span></div>
+        <div><b>${p.refStat.parsed}</b><span>成功拆出</span></div>
+        <div><b>${p.refStat.pmid}</b><span>有${p.fictional?"編號":" PMID"}</span></div>
+        <div><b>${p.refStat.fail.length}</b><span>擷取失敗</span></div>
+      </div>
+      <p style="font-size:14px;margin:12px 0 0">引用格式：<b>${esc(p.refStat.style)}</b>
+        <span class="${p.refStat.ok?"tagin":"gap"}">${p.refStat.ok?"引用位置可靠":"引用位置僅供參考"}</span></p>
+      <p class="hint">${esc(p.refStat.styleNote)}</p>
+      <p style="margin:13px 0 0"><button class="btn" data-refs="${p.id}" type="button">看完整分析：誰被引用最多次、在哪裡被引用 →</button></p>
+      <p class="hint">${esc(p.refNote)}</p>
+    </section>
+  </div>
+  <aside class="side">
+    <div class="panel"><h3>我的筆記</h3>
+      ${(notes[p.id]||[]).map((n,i)=>`<div class="note${n.k==="我的推論"?" mine":""}"><span class="k">${esc(n.k)}${n.p?` · 原文 p.${n.p}`:" · 無出處"}</span>${esc(n.t)}</div>`).join("")||'<p class="hint">還沒有筆記。</p>'}
+      <form class="nf" id="nf"><textarea id="nt" placeholder="寫下來…"></textarea>
+        <div class="row"><select id="nk"><option>論文說的</option><option>我的推論</option></select>
+        <input id="np" type="number" min="1" placeholder="頁碼"><button class="btn" type="submit">加入</button></div>
+        <p class="hint">選「論文說的」就要填頁碼。「我的推論」不用填，但會一直用紫色標著，提醒你那不是論文寫的。</p>
+      </form></div>
+    ${other?`<div class="panel"><h3>同書庫的其他書</h3>
+      <button class="prow" data-open="${other.id}"><span class="st" style="background:${other.color}"></span>
+      <span><h3>${esc(other.zh)}</h3><p>${esc(other.journal)} ${other.year} · ${esc(other.species)} · ${other.exps.length} 個實驗</p></span></button>
+      ${shared.length?`<p class="hint" style="margin-top:9px">這本和書架上其他書共同做過：${shared.map(s=>`<b>${esc(s)}</b>`).join("、")}。搜尋那個名稱可以並排比較條件。</p>`
+        :`<p class="hint" style="margin-top:9px">這本做的實驗，書架上其他書都沒做過，所以沒有可以並排比較的對象。</p>`}</div>`
+      :`<div class="panel"><h3>同書庫的其他書</h3>
+      <p class="hint" style="margin:0">書架上目前只有這一本。再丟幾篇進來，才比較得出條件差異，引用關聯也才連得起來。</p></div>`}
+  </aside></div>`;
+  const f=$("#nf");
+  f.addEventListener("submit",ev=>{ev.preventDefault();
+    const t=$("#nt").value.trim(),k=$("#nk").value,pg=$("#np").value.trim();
+    if(!t)return;
+    if(k==="論文說的"&&!pg){alert("「論文說的」要填頁碼，才知道這句話出自原文哪一頁。");return}
+    (notes[p.id]=notes[p.id]||[]).push({k,t,p:pg||null});save();renderPaper(p.id)});
+}
+
+function matches(p,q,scope){
+  const hit=[];
+  const add=(where,text,page)=>{if(text&&String(text).toLowerCase().includes(q))hit.push({where,text,page})};
+  if(scope==="all"||scope==="exp")p.exps.forEach(e=>{if((e.n+" "+e.en).toLowerCase().includes(q))hit.push({where:"實驗",text:e.n,page:e.p,exp:e})});
+  if(scope==="all"||scope==="cond")p.exps.forEach(e=>e.cond.forEach(([k,v])=>{if((k+" "+v).toLowerCase().includes(q))hit.push({where:"條件",text:k+"："+v,page:e.p,exp:e})}));
+  if(scope==="all"||scope==="author"){p.authors.forEach(a=>add("作者",a[0],p.ap));p.topCited.forEach(r=>add("參考文獻",r.t,null))}
+  if(scope==="all"||scope==="journal")add("期刊",p.journal+" "+p.cite,p.jp);
+  if(scope==="all"||scope==="kw")p.kws.forEach(k=>add("關鍵字",k,1));
+  if(scope==="all"||scope==="fig")figsOf(p.id).forEach(f=>{
+    const hay=(f.id+" Fig."+f.id+" "+f.d+" "+f.ex+" "+f.ty.map(t=>FT[t]).join(" ")).toLowerCase();
+    const nm=s=>s.replace(/[.\s]/g,"");
+    if(hay.includes(q)||nm(hay).includes(nm(q))){const e=p.exps.find(x=>x.n===f.ex);hit.push({where:"圖",text:"Fig. "+f.id+"："+f.d,page:f.p,exp:e})}});
+  if(scope==="all"){add("標題",p.title,1);add("摘要",p.abs,1);add("討論",p.disc,p.dp)}
+  return hit;
+}
+function renderSearch(q0,scope){
+  const q=q0.toLowerCase().trim();
+  const found=P.map(p=>({p,hit:matches(p,q,scope)})).filter(x=>x.hit.length);
+  const expMatch=found.map(({p,hit})=>({p,exps:[...new Set(hit.filter(h=>h.exp).map(h=>h.exp))]})).filter(x=>x.exps.length);
+  app.innerHTML=`<button class="back" data-back>← 回書架</button>
+  <div class="rh"><span class="hint">在書庫的 ${P.length} 篇論文裡搜尋</span><h1>「${esc(q0)}」${found.length?`：${found.length} 本書命中`:"：沒有命中"}</h1></div>
+  ${!found.length?`<div class="empty">書庫裡的 ${P.length} 篇論文都沒有出現這個詞。<br>系統不會去網路上找別的論文來補。</div>`:""}
+  ${expMatch.length?`<h2 style="font-size:16px;margin-bottom:9px">實驗條件並排比較</h2>
+  <div class="tw"><table class="cmp"><thead><tr><th>論文</th><th>實驗</th><th>動物／樣本數</th><th>條件設定</th><th>結果</th><th>圖</th></tr></thead><tbody>
+  ${expMatch.flatMap(({p,exps})=>exps.map(e=>{const fs=figsOf(p.id,e.n);return `<tr>
+    <td><button class="prow" style="border:0;padding:0;background:none;display:block" data-open="${p.id}"><span><h3 style="font-size:13.5px">${esc(p.zh)}</h3><p>${esc(p.journal)} ${p.year}</p></span></button></td>
+    <td>${esc(e.n)}<br><span class="hint">${esc(e.en)}</span><br>${src(p.id,e.p,e.n+"：方法")}</td>
+    <td>${e.ani.map(([k,v,st])=>`${esc(k)}：${val(v,st)}`).join("<br>")}</td>
+    <td><ul>${e.cond.map(([k,v,st])=>`<li>${esc(k)}：${val(v,st)}</li>`).join("")}</ul></td>
+    <td>${esc(e.res)}<br>${src(p.id,e.rp,e.n+"：結果")}</td>
+    <td>${fs.length?fs.map(f=>`<button class="src" data-fig="${p.id}:${f.id}" style="margin:0 0 4px;display:block">Fig. ${f.id}</button>`).join(""):`<span class="gap">無對應圖</span>`}</td></tr>`})).join("")}
+  </tbody></table></div>
+  <p class="hint" style="margin:-10px 0 24px">每一列的條件都只來自那一篇自己的 PDF，不會互相補齊。空白或「正文未提供」就是原文真的沒寫。點 Fig. 可以看那張圖對應的實驗、類型和頁碼；點 p.N 回到原文位置。</p>`:""}
+  ${found.length?`<h2 style="font-size:16px;margin-bottom:9px">命中的書</h2><div class="plist">
+  ${found.map(({p,hit})=>`<button class="prow" data-open="${p.id}"><span class="st" style="background:${p.color}"></span>
+    <span><h3>${esc(p.zh)}</h3><p>${esc(p.journal)} ${p.year} · ${esc(p.species)} · 命中 ${hit.length} 處</p>
+    <p style="margin-top:5px;color:var(--ink)">${hit.slice(0,3).map(h=>`<mark>${esc(h.where)}</mark> ${esc(h.text.slice(0,90))}${h.page?` <span class="mono" style="color:var(--muted)">p.${h.page}</span>`:""}`).join("<br>")}</p></span></button>`).join("")}
+  </div>`:""}`;
+}
+
+function renderRefs(id){
+  const p=P.find(x=>x.id===id),o=P.find(x=>x.id!==id);
+  // 比對用的是識別碼：真論文是 PMID，虛構示範資料是 EX-0001 這種編號
+  const myRefs=new Set(p.refIds||[]);
+  const idn=p.fictional?"編號":"PMID";
+  const others=P.filter(x=>x.id!==p.id).map(x=>({
+    x, shared:(x.refIds||[]).filter(m=>myRefs.has(m)),
+    iCite:!!(x.ident&&myRefs.has(String(x.ident))),
+    citesMe:!!(p.ident&&(x.refIds||[]).includes(String(p.ident)))}));
+  app.innerHTML=`<button class="back" data-back>← 回書架</button>
+  <div class="rh"><span class="hint">${esc(p.journal)} ${p.year} · 參考文獻分析</span><h1>${esc(p.zh)}</h1></div>
+  <div class="stats" style="margin-bottom:16px">
+    <div><b>${p.refStat.total}</b><span>原文條數</span></div>
+    <div><b>${p.refStat.parsed}</b><span>成功拆出</span></div>
+    <div><b>${p.refStat.pmid}</b><span>有 ${idn}</span></div>
+    <div><b>${p.refStat.total-p.refStat.pmid}</b><span>沒 ${idn}</span></div>
+    <div><b>${p.refStat.fail.length}</b><span>擷取失敗</span></div>
+  </div>
+  <div class="verdict"><h3>擷取失敗的有哪幾條</h3>
+    ${p.refStat.fail.length?`<p style="margin:0 0 7px;font-size:14px">第 ${p.refStat.fail.join("、")} 條沒有拆出來。常見的原因是：<b>這幾條剛好跨頁，作者名字被切在欄位邊緣，抽文字時整段掉了。</b></p>
+    <p style="margin:0;font-size:14px">系統的處理是：<b>讀到多少留多少，讀不到的留白</b>，不去猜作者是誰。請自己回去看原文。</p>`
+    :`<p style="margin:0;font-size:14px">這一本的參考文獻都拆出來了，沒有掉的條目。</p>`}
+  </div>
+  <h2 style="font-size:17px;margin-bottom:5px">被引用最多次的</h2>
+  <p class="hint" style="margin:0 0 12px">次數是數內文裡出現幾次引用標記，不是數參考文獻清單。被引用越多次、或者出現在 Methods 裡，通常代表這條對這篇越關鍵。</p>
+  ${p.refStat.ok?"":`<p class="gap" style="display:block;padding:9px 12px;margin-bottom:12px">這篇是上標格式，次數只能保守估計。系統實際抓到 ${p.refStat.hits} 處引用標記，一定有漏掉的 —— 但漏掉比抓錯好。</p>`}
+  ${p.topCited.map(r=>`<div class="cited">
+    <div class="top"><span class="cnt">#${r.n} · 被引 ${r.c} 次</span><span class="hint">出現在 p.${r.pg.join("、p.")}</span>
+      ${r.pmid&&isPmid(r.pmid)?`<a class="pmlink" href="https://pubmed.ncbi.nlm.nih.gov/${esc(r.pmid)}/" target="_blank" rel="noopener" style="color:var(--accent);font-family:var(--f-mono);font-size:12.5px;margin-left:auto">PMID ${esc(r.pmid)} ↗</a>`
+        :r.xid?`<span class="hint mono" style="margin-left:auto">虛構編號 ${esc(r.xid)}（不是 PMID）</span>`
+        :`<span class="hint" style="margin-left:auto">原文未附 PMID</span>`}</div>
+    <div class="ttl">${esc(r.t)}</div>
+    <b style="font-size:12px;color:var(--muted);font-weight:500">在哪裡被引用</b>
+    <ul>${r.why.map(w=>`<li>${esc(w)}</li>`).join("")}</ul>
+    ${r.note?`<p class="hint" style="margin:8px 0 0">${esc(r.note)}</p>`:""}
+  </div>`).join("")}
+  <div class="verdict" style="margin-top:18px"><h3>和書架上其他書的關係</h3>
+    ${!o?`<p style="margin:0;font-size:14px">書架上只有這一本，沒有對象可以比。共同引用要兩本以上才算得出來。</p>`
+      :`<p style="margin:0 0 9px;font-size:14px">比對方式：拿這本參考文獻裡<b>有${idn}的 ${(p.refIds||[]).length} 條</b>，去對其他書的參考文獻清單。
+        ${idn}是唯一識別碼，對上就是同一篇，不會認錯。沒有${idn}的條目比不了，這點要知道。</p>
+      <ul class="refs">${others.map(({x,shared,iCite,citesMe})=>`<li class="${shared.length||iCite||citesMe?"in":""}">
+        <b>${esc(x.zh)}</b>（${esc(x.journal)} ${x.year}）<br>
+        ${iCite?`<span class="tagin">這本引用了它</span>`:""}
+        ${citesMe?`<span class="tagin">它引用了這本</span>`:""}
+        ${shared.length?`<span class="tagin">共同引用 ${shared.length} 條</span>`
+          :`<span class="tagout">沒有共同引用</span>`}
+        ${shared.length?`<br><span class="hint">共同的${idn}：${shared.slice(0,12).map(m=>idLink(m)).join("、")}${shared.length>12?` 等 ${shared.length} 條`:""}</span>`:""}
+      </li>`).join("")}</ul>`}
+  </div>
+  <p class="hint">共同引用是純比對算出來的，不是 AI 判斷的。沒有${idn}的參考文獻不列入比對——作者同姓不代表同一篇，寧可少算也不要認錯。</p>
+  ${o?`<p style="margin-top:14px"><button class="btn" data-refs="${o.id}" type="button">看另一本的參考文獻分析 →</button></p>`:""}`;
+}
+
+function renderFigs(ty){
+  const list=ty?FIGS.filter(f=>f.ty.includes(ty)):FIGS;
+  const counts={};FIGS.forEach(f=>f.ty.forEach(t=>counts[t]=(counts[t]||0)+1));
+  const byPaper={};list.forEach(f=>{(byPaper[f.pid]=byPaper[f.pid]||{});(byPaper[f.pid][f.fig]=byPaper[f.pid][f.fig]||[]).push(f)});
+  app.innerHTML=`<button class="back" data-back>← 回書架</button>
+  <div class="rh"><span class="hint">${FIGS.length} 個圖面板，${DEMO?"全部是虛構示範資料":"全部來自你上傳的 PDF"}</span><h1>圖目錄</h1></div>
+  <p class="hint" style="margin:0 0 12px">圖的<b>類型</b>是系統從圖說文字判讀的（看到「histochemical confirmation」判成顯微鏡圖，看到「bar graph」判成長條圖），所以類型可能判錯 —— 但<b>圖號和頁碼是原文印的，不會錯</b>。點任何一個圖可以看它對應哪個實驗、在第幾頁。</p>
+  <div class="figfilter">
+    <button type="button" data-ty="" aria-current="${!ty}">全部 ${FIGS.length}</button>
+    ${Object.keys(FT).map(t=>counts[t]?`<button type="button" data-ty="${t}" aria-current="${ty===t}">${FT[t]} ${counts[t]}</button>`:`<button type="button" data-ty="${t}" aria-current="false" disabled style="opacity:.45">${FT[t]} 0</button>`).join("")}
+  </div>
+  ${ty&&!counts[ty]?`<div class="empty" style="margin-bottom:18px">書庫裡的圖說沒有這一類，所以這一類是空的。<br>系統不會因為「生物論文通常有這種圖」就生一個出來。</div>`:""}
+  ${P.map(p=>{const g=byPaper[p.id];if(!g)return "";
+    return `<div class="figgrp"><h3><span class="jtag" style="background:${p.color};margin-right:7px">${esc(p.journal)} ${p.year}</span>${esc(p.zh)}</h3>
+    <p class="hint">${Object.values(g).flat().length} 個面板符合</p>
+    ${Object.keys(g).sort().map(fn=>`<div class="figbox"><p class="hint" style="margin:9px 0 2px">Fig. ${fn}　原文第 ${g[fn][0].p} 頁</p>
+      ${g[fn].map(f=>`<button class="fig" data-fig="${p.id}:${f.id}">
+        <span class="fid">Fig. ${f.id}</span><span class="fd">${esc(f.d)}</span>
+        <span class="fty">${f.ty.map(t=>`<i class="t-${t}">${FT[t]}</i>`).join("")}</span>
+        <span class="fp mono">${esc(f.ex)}</span></button>`).join("")}
+    </div>`).join("")}</div>`}).join("")}
+  ${!list.length?`<div class="empty">沒有這一類的圖。</div>`:""}`;
+}
+
+// 用你自己的書庫算出來的關聯圖。全部是 PMID 比對，沒有 AI 判斷。
+function renderGraphLive(){
+  const n=P.length, R=n<=2?0:Math.min(190,50+n*22), W=760, cy=R?R+78:150;
+  const pos=P.map((p,i)=>{
+    if(n===1)return {p,x:W/2,y:cy};
+    if(n===2)return {p,x:i?W/2+170:W/2-170,y:cy};
+    const a=-Math.PI/2+i*2*Math.PI/n;
+    return {p,x:W/2+R*Math.cos(a),y:cy+R*Math.sin(a)};
+  });
+  const links=[];
+  for(let i=0;i<P.length;i++)for(let j=0;j<P.length;j++){
+    if(i===j)continue;
+    const a=P[i],b=P[j];
+    if(b.ident&&(a.refIds||[]).includes(String(b.ident)))links.push({a:i,b:j,kind:"cite"});
+  }
+  const sharedPairs=[];
+  for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++){
+    const s=new Set(P[i].refIds||[]);
+    const common=(P[j].refIds||[]).filter(m=>s.has(m));
+    if(common.length)sharedPairs.push({i,j,common});
+  }
+  const H=R?cy+R+70:250;
+  // 虛線太多時，只在共同引用 4 條以上的線上標數字，其餘的數字在各本的「參考文獻分析」看
+  const minLbl=sharedPairs.length>6?4:0;
+  app.innerHTML=`<button class="back" data-back>← 回書架</button>
+  <div class="rh"><span class="hint">只畫你書庫裡查得到的連結</span><h1>引用關聯圖</h1></div>
+  ${DEMO?`<p class="hint" style="margin:0 0 9px">這張圖是用虛構示範資料算出來的，書與書之間的引用都是編出來的。</p>`:""}
+  <div class="gw"><svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="書庫的引用關聯圖">
+    ${sharedPairs.map(({i,j,common})=>{const A=pos[i],B=pos[j];
+      // 書多的時候線會交叉，標籤放在線上不同的位置、加白色描邊，才不會疊在一起看不清
+      const t=0.3+0.2*((i+j)%3);return `
+      <line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="var(--line)" stroke-width="2" stroke-dasharray="6 5"></line>
+      ${common.length>=minLbl?`<text x="${A.x+(B.x-A.x)*t}" y="${A.y+(B.y-A.y)*t-5}" text-anchor="middle" fill="var(--muted)" class="lbl" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px">共同引用 ${common.length}</text>`:""}`}).join("")}
+    ${links.map(({a,b})=>{const A=pos[a],B=pos[b];return `
+      <line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="var(--accent)" stroke-width="2.5"></line>`}).join("")}
+    ${pos.map(({p,x,y})=>`<g class="gn" data-open="${p.id}" tabindex="0">
+      <circle cx="${x}" cy="${y}" r="34" fill="${p.color}"></circle>
+      <text x="${x}" y="${y+4}" text-anchor="middle" fill="#fff">${esc(String(p.year||"?"))}</text>
+      <text x="${x}" y="${y+54}" text-anchor="middle" class="lbl" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px">${esc(lbl(p))}</text></g>`).join("")}
+    <text x="${W/2}" y="26" text-anchor="middle" class="lbl" fill="var(--muted)">${n} 本書${links.length?`，${links.length} 條互相引用`:"，沒有互相引用"}${sharedPairs.length?`，${sharedPairs.length} 組有共同引用`:""}</text>
+  </svg></div>
+  <div class="panel"><h3>這張圖是怎麼算的</h3>
+    <p style="margin:0 0 9px;font-size:14px"><b>實線</b>＝一本的參考文獻清單裡出現了另一本的 PMID，也就是真的引用了它。<br>
+    <b>虛線</b>＝兩本引用了同樣的文獻，數字是共同的條數${minLbl?`（線太多時只標 ${minLbl} 條以上的，其餘看各本的參考文獻分析）`:""}。</p>
+    <p style="margin:0 0 9px;font-size:14px">全部用識別碼比對（真論文用 PMID，虛構示範資料用 EX 編號），不是 AI 判斷的。沒有識別碼的參考文獻不列入——作者同姓不代表同一篇。</p>
+    ${!links.length&&!sharedPairs.length?`<p style="margin:0 0 9px;font-size:14px">目前一條線都沒有。可能是書太少，也可能是這幾篇的參考文獻真的不重疊——後者本身就是有用的資訊，代表它們屬於不同的文獻圈。</p>`:""}
+    <p style="margin:0;font-size:14px">各本有識別碼的參考文獻條數：${P.map(p=>`${esc(lbl(p))} ${(p.refIds||[]).length} 條`).join("、")}。</p>
+  </div>`;
+}
+
+function renderPubmed(){
+  if(DEMO){
+    app.innerHTML=`<button class="back" data-back>← 回書架</button>
+    <div class="rh"><span class="hint">書目的來源</span><h1>PubMed</h1></div>
+    <div class="verdict"><h3>示範資料沒有 PubMed 紀錄</h3>
+      <p style="margin:0 0 9px;font-size:14px">這個示範站的論文全部是<b>虛構</b>的，所以不在 PubMed 裡，也沒有 PMID。每一本用「EX-0001」這種虛構編號代替，<b>編號不是 PMID，所以不會產生任何 PubMed 連結</b>。</p>
+      <p style="margin:0;font-size:14px">真實的書房會在這一頁列出每一篇在 PubMed 上的紀錄（PMID、書目、MeSH 標引詞），並附連結讓你自己核對。</p></div>
+    <h2 style="font-size:17px;margin:20px 0 9px">書庫各本的編號</h2>
+    ${P.map(p=>`<div class="pmrow"><div>
+      <h3>${esc(p.title)}</h3>
+      <p class="j">${esc(p.journal)} ${esc(String(p.year||""))}</p>
+      <p class="why">虛構資料，沒有 PubMed 紀錄。</p>
+      </div><span class="gap mono">${esc(p.ident||"無編號")}</span></div>`).join("")}`;
+    return;
+  }
+  app.innerHTML=`<button class="back" data-back>← 回書架</button>
+    <div class="rh"><span class="hint">書目與 MeSH 的來源</span><h1>PubMed</h1></div>
+    <div class="verdict"><h3>這個檔案不會即時連 PubMed</h3>
+      <p style="margin:0 0 9px;font-size:14px">你現在看的是一個離線檔案，裡面的 PubMed 資料是 <code>step1_extract.py</code> 跑的時候查好存進來的，之後不會再變。要更新就重跑一次管線。</p>
+      <p style="margin:0;font-size:14px">書目、作者、期刊、MeSH 標引詞都是 PubMed 回傳的原值，沒有改寫。要找書庫裡沒有的論文，請直接到 PubMed 查。</p></div>
+    <h2 style="font-size:17px;margin:20px 0 9px">書庫各篇在 PubMed 上的紀錄</h2>
+    ${P.map(p=>`<div class="pmrow"><div>
+      <h3>${esc(p.title)}</h3>
+      <p class="j">${esc(p.journal)} ${esc(String(p.year||""))} ${p.doi&&p.doi!=="未擷取"?`· doi:${esc(p.doi)}`:""}</p>
+      <p class="why">${p.pmid?`書目與 ${(p.kwT.find(t=>t.lv==="D")||{items:[]}).items.length} 個 MeSH 標引詞都來自這筆紀錄。`
+        :`<b>PubMed 上查不到這篇。</b>可能是沒有 DOI、不在 PubMed 收錄範圍，或標題對不上。書目欄位因此是空的——系統沒有自己補。`}</p>
+      </div>${isPmid(p.pmid)?`<a href="https://pubmed.ncbi.nlm.nih.gov/${esc(String(p.pmid))}/" target="_blank" rel="noopener">PMID ${esc(String(p.pmid))} ↗</a>`:`<span class="gap">無 PMID</span>`}</div>`).join("")}`;
+}
+
+// 還沒有書房時（直接打開樣板）顯示這一頁，不要一片空白
+function renderEmpty(){
+  app.innerHTML=`<div class="verdict" style="margin-top:20px"><h3>尚未產生書房</h3>
+    <p style="margin:0 0 9px;font-size:14px">你現在看到的是<b>書房的樣板</b>，裡面沒有任何論文資料。書房要先用你自己的 PDF 產生出來，才會有書可以看。</p>
+    <p style="margin:0 0 6px;font-size:14px"><b>怎麼產生：</b></p>
+    <ol style="margin:0 0 9px;padding-left:20px;font-size:14px">
+      <li>把論文 PDF 放進一個資料夾（<b>不要放在程式的資料夾裡</b>）。</li>
+      <li>在程式的資料夾執行：<code>python run.py --papers 你的論文資料夾</code></li>
+      <li>照畫面上的指示完成 AI 擷取那一步，再跑一次同樣的指令。</li>
+      <li>論文資料夾裡會出現「我的書房.html」，點兩下就能開。</li>
+    </ol>
+    <p style="margin:0;font-size:14px">細節在 <code>pipeline/使用說明.md</code>。這份樣板不會連到任何伺服器，也不會自己去網路上找論文。</p></div>`;
+}
+
+function renderGraph(){return renderGraphLive()}
+
+function render(){
+  if(!USING_LIB)renderEmpty();
+  else if(view.t==="shelf")renderShelf();
+  else if(view.t==="paper")renderPaper(view.id);
+  else if(view.t==="search")renderSearch(view.q,view.scope);
+  else if(view.t==="refs")renderRefs(view.id);
+  else if(view.t==="figs")renderFigs(view.ty);
+  else if(view.t==="pubmed")renderPubmed();
+  else renderGraph();
+  window.scrollTo(0,0);
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-by]");if(b){view.by=b.dataset.by;render();return}
+  const fg=e.target.closest("[data-fig]");if(fg){showFig(fg.dataset.fig);return}
+  const ft=e.target.closest("[data-ty]");if(ft){view={t:"figs",ty:ft.dataset.ty,by:view.by};render();return}
+  const rf=e.target.closest("[data-refs]");if(rf){view={t:"refs",id:rf.dataset.refs,by:view.by};render();return}
+  const o=e.target.closest("[data-open]");if(o){view={t:"paper",id:o.dataset.open,by:view.by};render();return}
+  if(e.target.closest("[data-back]")){view={t:"shelf",by:view.by};render();return}
+  const au=e.target.closest("[data-au]");if(au){$("#scope").value="author";$("#q").value=au.dataset.au;view={t:"search",q:au.dataset.au,scope:"author",by:view.by};render();return}
+  const kw=e.target.closest("[data-kw]");if(kw){$("#scope").value="kw";$("#q").value=kw.dataset.kw;view={t:"search",q:kw.dataset.kw,scope:"kw",by:view.by};render();return}
+  const s=e.target.closest("[data-src]");if(s){showSrc(s.dataset.src);return}
+  if(e.target.closest("#ov")&&!e.target.closest("#md"))$("#ov").hidden=true;
+  if(e.target.closest("[data-close]"))$("#ov").hidden=true;
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape")$("#ov").hidden=true;
+  const g=e.target.closest&&e.target.closest(".gn");
+  if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();view={t:"paper",id:g.dataset.open,by:view.by};render()}
+});
+function showFig(d){
+  const [pid,fid]=d.split(":");const f=FIGS.find(x=>x.pid===pid&&x.id===fid);const p=P.find(x=>x.id===pid);
+  const e=p.exps.find(x=>x.n===f.ex);
+  $("#md").innerHTML=`<h2>Fig. ${esc(f.id)}</h2>
+  <span class="pg">${esc(p.journal)} ${p.year} · 圖說在原文第 ${f.p} 頁</span>
+  <div class="box">${esc(f.d)}</div>
+  <p style="font-size:14px;margin:0 0 4px"><b>圖的類型</b>（系統從圖說判讀）</p>
+  <div class="fty" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px">${f.ty.map(t=>`<i class="t-${t}" style="font-style:normal;font-size:12px;border-radius:3px;padding:2px 8px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted)">${FT[t]}</i>`).join("")}</div>
+  <p style="font-size:14px;margin:0 0 4px"><b>屬於哪個實驗</b></p>
+  <p style="font-size:14px;margin:0 0 12px">${esc(f.ex)}${e?`　<span class="hint">${esc(e.en)}</span>`:""}</p>
+  ${e?`<p style="font-size:14px;margin:0 0 4px"><b>這個實驗的條件</b></p>
+  <table class="cond" style="margin-bottom:12px"><tbody>${e.cond.slice(0,4).map(([k,v,st])=>`<tr><td>${esc(k)}</td><td>${val(v,st)}</td></tr>`).join("")}</tbody></table>`:""}
+  <p class="hint">示範版只到這裡：圖號、頁碼、類型、對應的實驗和條件。<b>正式版會把 PDF 第 ${f.p} 頁的這個面板裁出來顯示在這裡</b>，你不用開 PDF 就能看到那張螢光圖或那條 band 長什麼樣，旁邊就是條件表。</p>
+  <div class="actions"><button class="btn g" data-close type="button">關閉</button>
+    <button class="btn" data-open="${pid}" type="button">翻到這本書</button></div>`;
+  $("#ov").hidden=false;
+}
+function showSrc(d){
+  const [id,p,label]=d.split(":");const paper=P.find(x=>x.id===id);
+  $("#md").innerHTML=`<h2>${esc(label||"這筆資料")}</h2>
+  <span class="pg">${esc(paper.journal)} ${paper.year} · 原文第 ${p} 頁</span>
+  <div class="box">系統是從這份 PDF 的第 ${p} 頁讀到這筆資料的。沒有改寫數字，也沒有從別的地方補。</div>
+  <p class="hint">示範版只標到頁碼。正式版會直接把 PDF 翻到這一頁、把對應的那幾行反白起來，讓你一秒確認系統有沒有讀錯 — 因為擷取一定會有讀錯的時候，你要能馬上抓到。</p>
+  <div class="actions"><button class="btn g" data-close type="button">知道了</button></div>`;
+  $("#ov").hidden=false;
+}
+$("#sf").addEventListener("submit",e=>{e.preventDefault();const q=$("#q").value.trim();if(!q)return;view={t:"search",q,scope:$("#scope").value,by:view.by};render()});
+$("#gbtn").addEventListener("click",()=>{view={t:"graph",by:view.by};render()});
+$("#pbtn").addEventListener("click",()=>{view={t:"pubmed",by:view.by};render()});
+$("#fbtn").addEventListener("click",()=>{view={t:"figs",ty:"",by:view.by};render()});
+if(DEMO){
+  const b=$("#banner");
+  b.textContent="【虛構示範資料，不是真實文獻】這裡的 "+P.length+" 本書、作者、期刊、數字、參考文獻全部是編出來的，用來示範這個工具怎麼運作。"+
+    "編號 EX-0001 這種不是 PMID。資料是用真的管線（擷取 → 原文核對 → 組書房）跑出來的"+
+    (P.some(p=>p.pending)?"；其中 "+P.filter(p=>p.pending).length+" 本還沒做實驗擷取，只有書目與參考文獻。":"。");
+  b.closest(".banner").style.cssText="background:#fff1c9;color:#5c3b00;font-weight:600";
+  $("#brand span").textContent="虛構示範資料";
+  $("#q").placeholder="試試：潮汐迷宮、Tidal maze、燈籠、範例作者 A";
+  document.title="文獻書房（虛構示範）";
+}else if(USING_LIB){
+  $("#banner").textContent=
+  "這是你自己的書房："+P.length+" 本書、"+P.reduce((n,p)=>n+p.exps.length,0)+" 個實驗、"+FIGS.length+
+  " 個圖面板，全部來自你丟進去的 PDF。實驗與條件那些，每一筆都通過了原文核對"+
+  (P.some(p=>p.pending)?"；其中 "+P.filter(p=>p.pending).length+" 本還沒做實驗擷取，只有書目與參考文獻。":"。");
+}else{
+  $("#banner").textContent="尚未產生書房：這是樣板，裡面沒有論文資料。下面說明怎麼產生。";
+}
+$("#brand").addEventListener("click",()=>{view={t:"shelf",by:view.by};render()});
+render();
+</script>
+</body>
+</html>
