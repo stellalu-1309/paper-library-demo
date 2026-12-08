@@ -214,6 +214,7 @@ mark{background:var(--gap-soft);color:inherit;padding:0 2px;border-radius:2px}
 
 .overlay{position:fixed;inset:0;background:rgba(10,16,13,.5);z-index:20;display:flex;align-items:center;justify-content:center;
  padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+body.dropping::after{content:"放開，把 PDF 加進書房";position:fixed;inset:12px;border:3px dashed var(--accent);border-radius:14px;background:rgba(238,241,238,.88);color:var(--accent);font-size:22px;font-weight:700;display:flex;align-items:center;justify-content:center;z-index:99;pointer-events:none}
 .modal{background:var(--surface);border-radius:10px;max-width:560px;width:100%;max-height:100%;overflow:auto;padding:19px 21px}
 .modal h2{font-size:17px;margin-bottom:5px}
 .modal .pg{font-family:var(--f-mono);font-size:13px;color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:2px 8px;display:inline-block;margin-bottom:11px}
@@ -231,21 +232,1084 @@ mark{background:var(--gap-soft);color:inherit;padding:0 2px;border-radius:2px}
   <form class="searchbox" id="sf" role="search">
     <select id="scope" aria-label="搜尋範圍">
       <option value="all">全部</option><option value="exp">實驗</option><option value="cond">實驗條件</option>
-      <option value="author">作者</option><option value="journal">期刊</option><option value="kw">關鍵字</option><option value="fig">圖</option>
+      <option value="author">作者</option><option value="journal">期刊</option><option value="kw">關鍵字</option><option value="fig">圖</option><option value="full">全文</option>
     </select>
     <input id="q" type="search" placeholder="輸入實驗名稱、條件、作者、期刊或關鍵字" autocomplete="off">
     <button type="submit">搜尋</button>
   </form>
-  <button class="ghost-btn" id="fbtn" type="button">圖目錄</button>
+  <button class="ghost-btn" id="fbtn" type="button">實驗目錄</button>
   <button class="ghost-btn" id="gbtn" type="button">關聯圖</button>
   <button class="ghost-btn" id="pbtn" type="button">PubMed</button>
+  <button class="ghost-btn" id="addbtn" type="button" hidden>＋ 加入論文</button>
 </div></header>
 <div class="banner"><div class="wrap" id="banner">書架上的書，是從你給的 PDF 讀出來的。每個欄位後面的頁碼，就是它在原文的位置。</div></div>
 
 <main class="wrap" id="app"></main>
 <div class="overlay" id="ov" hidden><div class="modal" id="md" role="dialog" aria-modal="true"></div></div>
 
+<!-- ===== 書房新功能（B6）：以下是加在原本書房上的新功能（原本的程式只改了少數幾行呼叫） ===== -->
+<style>
+.trialnote{background:var(--mine-soft);color:var(--mine);font-size:12.5px}
+.trialnote .wrap{padding-block:5px}
+/* 閱讀狀態 */
+.book .t{font-size:15px;letter-spacing:.12em;font-family:var(--f-display);font-weight:600;max-height:120px}
+/* 未讀：新書的書腰＋包膜的反光 */
+.book.fresh::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(115deg,rgba(255,255,255,.28) 0 18%,rgba(255,255,255,0) 30% 62%,rgba(255,255,255,.16) 70% 74%,rgba(255,255,255,0) 80%)}
+.book .obi{position:absolute;left:-2px;right:-2px;bottom:30px;height:40px;background:#f6edd2;color:#8a2b1c;border-top:2px solid #c9a45a;border-bottom:2px solid #c9a45a;
+  writing-mode:vertical-rl;font-size:11.5px;font-weight:700;letter-spacing:.15em;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+/* 置頂：書頂垂下的紅色書籤帶 */
+.book .ribbon-bm{position:absolute;top:-16px;right:9px;width:9px;height:24px;background:#c0392b;clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);box-shadow:0 1px 1px rgba(0,0,0,.3)}
+.shelflegend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--muted);margin:-6px 0 16px}
+.shelflegend i{display:inline-block;vertical-align:-2px;margin-right:4px}
+.shelflegend .lo{width:22px;height:12px;background:#f6edd2;border-top:2px solid #c9a45a;border-bottom:2px solid #c9a45a}
+.shelflegend .lr{width:7px;height:14px;background:#c0392b;clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%)}
+.stbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px}
+.stbar .back{margin:0}
+.stbar .sp{flex:1}
+.sbtn{border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:4px 12px;font-size:13.5px;color:var(--ink)}
+.sbtn:hover{border-color:var(--accent)}
+.sbtn[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.citewrap{position:relative}
+.menu{position:absolute;right:0;top:calc(100% + 6px);width:min(440px,92vw);background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.12);padding:10px 12px;z-index:12}
+.menu .fmt{display:flex;gap:4px;margin-bottom:8px}
+.menu pre{white-space:pre-wrap;word-break:break-word;font-family:var(--f-mono);font-size:12px;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:8px;margin:0}
+.menu .mf{display:flex;align-items:center;gap:8px;margin-top:8px}
+.menu .mf .hint{flex:1}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:2px 11px;font-size:13px;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.vbanner{background:#eef2fb;border:1px solid #cdd8f0;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:14px}
+.vbanner b{color:#34508a}
+.vt{width:100%;border-collapse:collapse;margin-top:8px;font-size:13.5px;background:var(--surface)}
+.vt th,.vt td{border:1px solid #dbe3f3;padding:4px 10px;text-align:left}
+.vt th{background:#f6f8fd;font-weight:500;color:var(--muted)}
+.hbanner{background:var(--gap-soft);border:1px solid #efd9a6;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:14px;display:flex;gap:10px;align-items:flex-start}
+.hbanner .x{margin-left:auto;border:0;background:none;color:var(--muted);font-size:18px;line-height:1}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--surface);border-radius:8px;padding:9px 16px;font-size:14px;z-index:30;display:flex;gap:14px;align-items:center}
+.toast button{border:0;background:none;color:#9be3c4;padding:0;text-decoration:underline}
+/* 類別標題旁的校對入口 */
+.hx{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.hxr{display:flex;align-items:center;gap:8px;margin-left:auto;font-family:var(--f-body);font-size:13px;font-weight:400}
+.flagcount{font-size:12.5px;color:var(--gap);background:var(--gap-soft);border:1px solid #efd9a6;border-radius:999px;padding:0 9px}
+.okcount{font-size:12.5px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:0 9px}
+.go{border:1px solid var(--line);background:var(--surface);color:var(--accent);border-radius:7px;padding:3px 11px;font-size:13px}
+.go:hover{border-color:var(--accent)}
+.go[aria-expanded="true"]{background:var(--accent-soft);border-color:var(--accent)}
+.flag{border:1px solid #efd9a6;background:var(--gap-soft);color:var(--gap);border-radius:999px;font-size:12px;line-height:18px;padding:0 7px;margin:0 4px;vertical-align:1px;font-family:"Segoe UI Symbol",var(--f-body)}
+.info{margin-top:6px;font-size:13px;border-left:3px solid var(--gap);padding:4px 10px;background:var(--gap-soft);border-radius:0 6px 6px 0}
+.L-num{background:#fde68a;border-bottom:2px solid #b98a00}.L-title{background:#bbf7d0;border-bottom:2px solid #178a4a}
+.L-panel{background:#fecdd3;border-bottom:2px dashed #c2334d}.L-other{background:#e4d4fb;border-bottom:2px dotted #7a4cc2}
+.L-au{background:#fde68a;border-bottom:2px solid #b98a00}.L-yr{background:#fed7aa;border-bottom:2px dashed #c2410c}
+.L-ti{background:#bbf7d0;border-bottom:2px solid #178a4a}.L-jo{background:#bfdbfe;border-bottom:2px dotted #1d4ed8}
+.L-vp{background:#e4d4fb;border-bottom:2px dotted #7a4cc2}.L-ci{background:#bfdbfe;border-bottom:2px solid #1d4ed8}
+.L-st{background:#e5e7eb;border-bottom:2px dashed #4b5563}.L-hf{background:#e5e7eb;border-bottom:2px dotted #4b5563}
+[class^="L-"]{color:#1b2420}
+.edit{border:1px solid var(--line);border-radius:8px;margin:0 0 14px;background:var(--surface-2)}
+.ribbon{font-size:12.5px;color:var(--gap);background:var(--gap-soft);border-bottom:1px solid #efd9a6;padding:4px 12px;border-radius:8px 8px 0 0}
+.etabs{display:flex;gap:4px;padding:8px 12px 0}
+.etab{border:1px solid var(--line);border-bottom:0;background:var(--surface-2);border-radius:6px 6px 0 0;padding:3px 12px;font-size:13px;color:var(--muted)}
+.etab[aria-selected="true"]{background:var(--surface);color:var(--ink);font-weight:600}
+.ebody{background:var(--surface);border-top:1px solid var(--line);padding:10px 12px;border-radius:0 0 8px 8px}
+.pens{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--line);margin-bottom:10px}
+.pen{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:2px 9px 2px 5px;font-size:13px}
+.pen i{display:inline-block;width:20px;height:13px;border-radius:3px;border-bottom-width:3px}
+.pen:disabled,.tbtn:disabled,.okbtn:disabled{cursor:not-allowed;opacity:.55}
+.erase i{background:repeating-linear-gradient(45deg,#fff 0 3px,#ddd 3px 6px);border-bottom:3px solid #999}
+.tools{margin-left:auto;display:flex;gap:6px}
+.tbtn{border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:2px 10px;font-size:12.5px;color:var(--muted)}
+.exlbl{font-size:13px;color:var(--muted);margin:2px 0 4px}
+.cap{font-size:15px;line-height:2.05;padding:6px 10px;border-radius:6px;background:var(--surface-2);border:1px solid var(--line)}
+.after{font-size:13.5px;margin-top:10px}.after .item{margin-top:6px}
+.efoot{display:flex;gap:8px;align-items:center;margin-top:12px}.efoot .hint{flex:1}
+/* 參考文獻攤開 */
+.reftools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
+.rl{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:2px 14px;margin-bottom:12px}
+.ref{display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:0 8px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.ref:first-child{border-top:0}
+.ref .n{font-family:var(--f-mono);color:var(--muted);text-align:right}
+.ref .meta{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;margin-top:3px}
+.ref .c1{font-weight:600}.ref .c1.hi{color:var(--accent)}
+.ref .also{color:var(--muted)}.ref .also b{color:var(--ink);font-weight:500}
+.lk{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline;text-underline-offset:3px;font-size:inherit}
+.oldblk{border-top:1px dashed var(--line);margin-top:14px;padding-top:10px}
+/* 全文搜尋結果 */
+.grp{background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-top:12px;overflow:hidden}
+.grp .gh{padding:8px 14px;background:var(--surface-2);border-bottom:1px solid var(--line);font-size:14px}
+.hitrow{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:var(--surface);padding:8px 14px;font-size:14px;color:inherit}
+.hitrow:first-of-type{border-top:0}
+.hitrow:hover{background:var(--accent-soft)}
+.hitrow .pg{font-family:var(--f-mono);font-size:11.5px;color:var(--accent);margin-right:8px}
+.hitrow .kd{font-size:11.5px;color:var(--muted);margin-right:6px}
+</style>
 <script>window.LIBRARY_DATA={"papers": [{"id": "p1", "j": "sci", "color": "var(--sci)", "title": "【範例】Lantern-cue training improves tidal maze accuracy in exemplar mice", "zh": "【範例】燈籠線索提升潮汐迷宮準確度", "journal": "範例期刊 A", "cite": "12:101-115", "year": 2031, "date": "2031", "doi": "（虛構資料，沒有 DOI）", "jp": 1, "species": "範例小鼠（虛構）", "topic": "範例迷宮學習", "authors": [["範例作者 A", ["第一作者"]], ["範例作者 B", []], ["範例作者 C", []]], "ap": 1, "affil": "範例大學 範例研究所（虛構單位）", "abs": "We invented a small study in which exemplar mice (strain EX-M1) learned a tidal maze, an eight-arm circular maze in which one arm is baited on each trial. Mice trained with a lantern cue made fewer wrong-arm entries than mice trained without the cue. A later recall test showed that the lantern cue also shortened the time to first entry into the baited arm.", "absNote": "摘要是虛構的示範文字，來自書目檔，不是真實論文。", "pmid": null, "ident": "EX-0001", "fictional": true, "short": "EX-0001 燈籠線索", "kws": ["範例潮汐迷宮任務", "範例燈籠線索回憶測試"], "kwT": [{"lv": "A", "n": "論文自己標的關鍵字", "src": "虛構書目檔裡寫的關鍵字", "items": ["tidal maze", "lantern cue", "exemplar mice", "範例資料"], "none": "PubMed 上這篇沒有關鍵字欄位，這一層是空的。"}, {"lv": "B", "n": "標題與摘要裡的高頻詞", "src": "程式統計，可逐字核對", "items": [], "none": "沒有摘要可以統計。"}, {"lv": "C", "n": "全文高頻術語", "src": "程式統計 PDF 全文，附出現次數", "items": ["tidal maze ×13", "lantern cue ×9", "recall test ×8", "wrong-arm entries ×7", "group ×13", "training ×11", "baited ×9", "exemplar ×7"], "none": "全文抽不到足夠的文字。"}, {"lv": "D", "n": "PubMed 的 MeSH 標引詞", "src": "虛構資料沒有 PubMed 紀錄", "items": [], "none": "這是虛構的示範資料，沒有 PubMed 紀錄，所以沒有 MeSH。", "note": ""}], "exps": [{"n": "範例潮汐迷宮任務", "en": "Tidal maze task", "p": 2, "ani": [["品系", "範例小鼠 EX-M1"], ["性別", "雄"], ["每組隻數", "14 隻"], ["年齡", "正文未提供"]], "cond": [["迷宮", "八條臂，每條 40 cm"], ["獎勵", "糖丸，每次只放在一條臂"], ["訓練", "每天 6 次，連續 10 天"], ["試驗間隔", "3 分鐘"], ["照度", "200 lux"], ["光照週期", "12 小時光／12 小時暗"], ["盲化", "計數的人不知道分組"], ["線索", "實驗組在目標臂上方放小燈籠"], ["飢餓程度", "正文未提供"]], "res": "第 10 天，線索組平均每次試驗進錯臂 0.8 次，對照組 2.1 次。", "resSt": "ok", "rp": 3}, {"n": "範例燈籠線索回憶測試", "en": "Lantern cue recall test", "p": 2, "ani": [["性別", "雄"], ["每組隻數", "正文未提供"]], "cond": [["訓練後間隔", "7 天"], ["測試時的燈籠", "關閉"], ["時間上限", "每隻最多 120 秒"]], "res": "回憶測試中，線索組的中位潛時 18 秒，對照組 41 秒。", "resSt": "ok", "rp": 3}], "pending": false, "disc": "討論未擷取。整理討論段落需要 AI 做語意判斷，目前這條管線只做實驗與條件。", "dp": 1, "refPmids": [], "refIds": ["EX-0101", "EX-0102", "EX-0103", "EX-0104", "EX-0105", "EX-0106", "EX-0107", "EX-0108"], "refStat": {"total": 8, "parsed": 8, "pmid": 8, "hits": 9, "fail": [], "style": "作者-年份，例如 (Smith et al. 2017)", "ok": true, "styleNote": "括號式和內文其他數字不會混淆，引用位置可以可靠算出。"}, "topCited": [{"n": 1, "c": 2, "pg": [1, 3], "pmid": null, "xid": "EX-0101", "t": "Exemplar AB, Sample CD, Placeholder EF (2029) A tidal maze for exemplar mice. Range J 11, 74-88. EX-0101", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 2, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0102", "t": "Sample CD, Placeholder EF (2029) Arm entries and cue strength in invented rodents. Range J 12, 20-31. EX-0102", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 3, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0103", "t": "Specimen GH, Mockup IJ (2028) Cue separation among maze arms. Fiction Rev 5, 301-312. EX-0103", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 4, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0104", "t": "Mockup IJ, Dummy KL, Fictive MN (2029) Baiting schedules for circular mazes. Range J 12, 90-99. EX-0104", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 5, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0105", "t": "Dummy KL, Imaginary OP (2030) Accuracy over repeated trials in a tidal maze. Fiction Rev 7, 44-58. EX-0105", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}], "refNote": "虛構的參考文獻。只有書庫裡的另一本虛構書，才會被認成「引用了那一本」。"}, {"id": "p2", "j": "sci", "color": "var(--nat)", "title": "【範例】Rest interval length shapes tidal maze performance in exemplar mice", "zh": "【範例】休息間隔長短影響潮汐迷宮表現", "journal": "範例期刊 B", "cite": "4:33-47", "year": 2032, "date": "2032", "doi": "（虛構資料，沒有 DOI）", "jp": 1, "species": "範例小鼠（虛構）", "topic": "範例迷宮學習", "authors": [["範例作者 D", ["第一作者"]], ["範例作者 E", []]], "ap": 1, "affil": "範例大學 範例研究所（虛構單位）", "abs": "We invented a study in which exemplar mice (strain EX-M1) ran the tidal maze with either a short or a long rest between trials. Mice with the long rest made fewer wrong-arm entries on the last training day. A separate arena test found no difference in exploration between the two groups.", "absNote": "摘要是虛構的示範文字，來自書目檔，不是真實論文。", "pmid": null, "ident": "EX-0002", "fictional": true, "short": "EX-0002 休息間隔", "kws": ["範例潮汐迷宮任務", "範例開放場域測試"], "kwT": [{"lv": "A", "n": "論文自己標的關鍵字", "src": "虛構書目檔裡寫的關鍵字", "items": ["tidal maze", "rest interval", "open arena", "範例資料"], "none": "PubMed 上這篇沒有關鍵字欄位，這一層是空的。"}, {"lv": "B", "n": "標題與摘要裡的高頻詞", "src": "程式統計，可逐字核對", "items": [], "none": "沒有摘要可以統計。"}, {"lv": "C", "n": "全文高頻術語", "src": "程式統計 PDF 全文，附出現次數", "items": ["tidal maze ×13", "arena test ×7", "maze task ×7", "open arena ×7", "rest ×10", "group ×8", "exemplar ×6", "invented ×6"], "none": "全文抽不到足夠的文字。"}, {"lv": "D", "n": "PubMed 的 MeSH 標引詞", "src": "虛構資料沒有 PubMed 紀錄", "items": [], "none": "這是虛構的示範資料，沒有 PubMed 紀錄，所以沒有 MeSH。", "note": ""}], "exps": [{"n": "範例潮汐迷宮任務", "en": "Tidal maze task", "p": 2, "ani": [["品系", "範例小鼠 EX-M1"], ["性別", "雄"], ["每組隻數", "10 隻"], ["年齡", "正文未提供"]], "cond": [["迷宮", "八條臂，每條 40 cm"], ["獎勵", "糖丸，每次只放在一條臂"], ["訓練", "每天 4 次，連續 8 天"], ["試驗間的休息", "短休息組 2 分鐘，長休息組 10 分鐘"], ["照度", "90 lux"], ["線索", "所有小鼠都有燈籠"], ["盲化", "正文未提供"]], "res": "第 8 天，短休息組平均每次試驗進錯臂 1.9 次，長休息組 1.1 次。", "resSt": "ok", "rp": 3}, {"n": "範例開放場域測試", "en": "Open arena test", "p": 2, "ani": [["每組隻數", "10 隻"], ["年齡", "正文未提供"]], "cond": [["場域", "正方形，邊長 60 cm"], ["時間", "5 分鐘"], ["紀錄方式", "頂上的攝影機記錄移動距離"]], "res": "兩組的平均移動距離都是 14 公尺，沒有差別。", "resSt": "ok", "rp": 3}], "pending": false, "disc": "討論未擷取。整理討論段落需要 AI 做語意判斷，目前這條管線只做實驗與條件。", "dp": 1, "refPmids": [], "refIds": ["EX-0001", "EX-0101", "EX-0102", "EX-0103", "EX-0109", "EX-0110", "EX-0111"], "refStat": {"total": 7, "parsed": 7, "pmid": 7, "hits": 11, "fail": [], "style": "方括號數字，例如 [10–12]", "ok": true, "styleNote": "括號式和內文其他數字不會混淆，引用位置可以可靠算出。"}, "topCited": [{"n": 2, "c": 2, "pg": [1, 3], "pmid": null, "xid": "EX-0102", "t": "Sample CD, Placeholder EF. Arm entries and cue strength in invented rodents. Range J 2029;12:20-31. EX-0102", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 4, "c": 2, "pg": [1, 3], "pmid": null, "xid": "EX-0109", "t": "Proxy YZ, Token AA et al. Rest between trials and maze accuracy. Pause Letters 2031;2:8-19. EX-0109", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 5, "c": 2, "pg": [1, 3], "pmid": null, "xid": "EX-0110", "t": "Hypothetic BB, Simulated CC. Distance travelled in square arenas. Pause Letters 2030;1:60-71. EX-0110", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 6, "c": 2, "pg": [1, 3], "pmid": null, "xid": "EX-0111", "t": "de Mock DD, Sham EE et al. Spacing of trials in circular mazes. Pause Letters 2032;3:1-12. EX-0111", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 1, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0101", "t": "Exemplar AB, Sample CD, Placeholder EF et al. A tidal maze for exemplar mice. Range J 2029;11:74-88. EX-0101", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}], "refNote": "虛構的參考文獻。只有書庫裡的另一本虛構書，才會被認成「引用了那一本」。"}, {"id": "p3", "j": "sci", "color": "#4a7c59", "title": "【範例】A replication of tidal maze accuracy and lantern cue recall under dim light", "zh": "【範例】昏暗光線下重複潮汐迷宮與燈籠線索回憶", "journal": "範例期刊 C", "cite": "9:210-224", "year": 2033, "date": "2033", "doi": "（虛構資料，沒有 DOI）", "jp": 1, "species": "範例小鼠（虛構）", "topic": "範例迷宮學習", "authors": [["範例作者 F", ["第一作者"]], ["範例作者 G", []], ["範例作者 H", []]], "ap": 1, "affil": "範例大學 範例研究所（虛構單位）", "abs": "We invented a replication of an earlier invented study of lantern-cue training. Exemplar mice (strain EX-M1) were trained in the tidal maze under dim light. The cue group again made fewer wrong-arm entries than the control group, and recall of the lantern cue was again faster in the cue group.", "absNote": "摘要是虛構的示範文字，來自書目檔，不是真實論文。", "pmid": null, "ident": "EX-0003", "fictional": true, "short": "EX-0003 昏暗重複", "kws": ["範例潮汐迷宮任務", "範例燈籠線索回憶測試"], "kwT": [{"lv": "A", "n": "論文自己標的關鍵字", "src": "虛構書目檔裡寫的關鍵字", "items": ["tidal maze", "lantern cue", "dim light", "replication", "範例資料"], "none": "PubMed 上這篇沒有關鍵字欄位，這一層是空的。"}, {"lv": "B", "n": "標題與摘要裡的高頻詞", "src": "程式統計，可逐字核對", "items": ["cue"], "none": "沒有摘要可以統計。"}, {"lv": "C", "n": "全文高頻術語", "src": "程式統計 PDF 全文，附出現次數", "items": ["tidal maze ×12", "dim light ×7", "lantern cue ×6", "wrong-arm entries ×6", "group ×12", "recall ×9", "invented ×7", "per ×7"], "none": "全文抽不到足夠的文字。"}, {"lv": "D", "n": "PubMed 的 MeSH 標引詞", "src": "虛構資料沒有 PubMed 紀錄", "items": [], "none": "這是虛構的示範資料，沒有 PubMed 紀錄，所以沒有 MeSH。", "note": ""}], "exps": [{"n": "範例潮汐迷宮任務", "en": "Tidal maze task", "p": 2, "ani": [["品系", "範例小鼠 EX-M1"], ["性別", "雄"], ["每組隻數", "12 隻"], ["年齡", "12 週齡"]], "cond": [["迷宮", "八條臂，每條 40 cm"], ["獎勵", "糖丸，每次只放在一條臂"], ["訓練", "每天 6 次，連續 10 天"], ["試驗間隔", "5 分鐘"], ["照度", "50 lux（昏暗）"], ["盲化", "看影片計分的人不知道分組"]], "res": "第 10 天，線索組平均每次試驗進錯臂 1.2 次，對照組 2.6 次。", "resSt": "ok", "rp": 3}, {"n": "範例燈籠線索回憶測試", "en": "Lantern cue recall test", "p": 2, "ani": [["年齡", "12 週齡"], ["每組隻數", "正文未提供"]], "cond": [["訓練後間隔", "14 天"], ["測試時的燈籠", "關閉"], ["時間上限", "每隻最多 90 秒"]], "res": "中位潛時：線索組 25 秒，對照組 52 秒。", "resSt": "ok", "rp": 3}], "pending": false, "disc": "討論未擷取。整理討論段落需要 AI 做語意判斷，目前這條管線只做實驗與條件。", "dp": 1, "refPmids": [], "refIds": ["EX-0001", "EX-0005", "EX-0102", "EX-0104", "EX-0105", "EX-0109", "EX-0110", "EX-0111"], "refStat": {"total": 8, "parsed": 8, "pmid": 8, "hits": 11, "fail": [], "style": "括號數字，例如 (17)", "ok": true, "styleNote": "括號式和內文其他數字不會混淆，引用位置可以可靠算出。"}, "topCited": [{"n": 1, "c": 3, "pg": [1, 3], "pmid": null, "xid": "EX-0001", "t": "範例作者 A, 範例作者 B, 範例作者 C. Lantern-cue training improves tidal maze accuracy in exemplar mice. 範例期刊 A. 2031;12:101-115. EX-0001", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 8, "c": 2, "pg": [1, 3], "pmid": null, "xid": "EX-0005", "t": "範例作者 I, 範例作者 J. A conceptual framework for cue use under low light. 範例期刊 B. 2032;4:70-95. EX-0005", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 2, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0102", "t": "Sample CD, Placeholder EF. Arm entries and cue strength in invented rodents. Range J. 2029;12:20-31. EX-0102", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 3, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0104", "t": "Mockup IJ, Dummy KL, Fictive MN. Baiting schedules for circular mazes. Range J. 2029;12:90-99. EX-0104", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 4, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0109", "t": "Proxy YZ, Token AA. Rest between trials and maze accuracy. Pause Letters. 2031;2:8-19. EX-0109", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}], "refNote": "虛構的參考文獻。只有書庫裡的另一本虛構書，才會被認成「引用了那一本」。"}, {"id": "p4", "j": "sci", "color": "#8a5a2b", "title": "【範例】Pellet foraging in exemplar rats follows a daily rhythm", "zh": "【範例】範例大鼠的顆粒覓食有日週節律", "journal": "範例期刊 A", "cite": "13:55-68", "year": 2032, "date": "2032", "doi": "（虛構資料，沒有 DOI）", "jp": 1, "species": "範例大鼠（虛構）", "topic": "範例覓食節律", "authors": [["範例作者 K", ["第一作者"]], ["範例作者 L", []]], "ap": 1, "affil": "範例大學 範例研究所（虛構單位）", "abs": "We invented a study of pellet foraging in exemplar rats. Foraging peaked at the start of the dark phase and fell steadily afterwards. The pattern was weaker in rats housed under constant dim light.", "absNote": "摘要是虛構的示範文字，來自書目檔，不是真實論文。", "pmid": null, "ident": "EX-0004", "fictional": true, "short": "EX-0004 覓食節律", "kws": [], "kwT": [{"lv": "A", "n": "論文自己標的關鍵字", "src": "虛構書目檔裡寫的關鍵字", "items": ["foraging", "daily rhythm", "exemplar rats", "範例資料"], "none": "PubMed 上這篇沒有關鍵字欄位，這一層是空的。"}, {"lv": "B", "n": "標題與摘要裡的高頻詞", "src": "程式統計，可逐字核對", "items": [], "none": "沒有摘要可以統計。"}, {"lv": "C", "n": "全文高頻術語", "src": "程式統計 PDF 全文，附出現次數", "items": ["dim light ×6", "constant dim ×4", "rhythm notes ×4", "dark phase ×3", "foraging ×9", "exemplar ×6", "invented ×6", "pellets ×4"], "none": "全文抽不到足夠的文字。"}, {"lv": "D", "n": "PubMed 的 MeSH 標引詞", "src": "虛構資料沒有 PubMed 紀錄", "items": [], "none": "這是虛構的示範資料，沒有 PubMed 紀錄，所以沒有 MeSH。", "note": ""}], "exps": [], "pending": true, "disc": "討論未擷取。整理討論段落需要 AI 做語意判斷，目前這條管線只做實驗與條件。", "dp": 1, "refPmids": [], "refIds": ["EX-0001", "EX-0101", "EX-0112", "EX-0113", "EX-0114", "EX-0115"], "refStat": {"total": 6, "parsed": 6, "pmid": 6, "hits": 5, "fail": [], "style": "上標數字，例如 memory⁵,⁶", "ok": false, "styleNote": "上標抽成純文字後會和統計數字混在一起，規則收得很緊，寧可漏抓也不要錯抓。"}, "topCited": [{"n": 1, "c": 2, "pg": [1, 2], "pmid": null, "xid": "EX-0101", "t": "Exemplar, A. B., Sample, C. D. & Placeholder, E. F. A tidal maze for exemplar mice. Range J 11, 74-88 (2029). EX-0101", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 3, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0114", "t": "Faux, W. X., Synthetic, U. V. Cue use in exemplar rats. Rhythm Notes 3, 40-52 (2031). EX-0114", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 5, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0112", "t": "Token, A. A., Proxy, Y. Z. Light and the timing of foraging. Rhythm Notes 4, 22-35 (2032). EX-0112", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 6, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0115", "t": "Imaginary, O. P., Fictive, M. N. Dim light and activity peaks. Rhythm Notes 4, 36-47 (2032). EX-0115", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}], "refNote": "虛構的參考文獻。只有書庫裡的另一本虛構書，才會被認成「引用了那一本」。"}, {"id": "p5", "j": "sci", "color": "#5b4b8a", "title": "【範例】A conceptual framework for cue use under low light", "zh": "【範例】低光下線索使用的概念架構", "journal": "範例期刊 B", "cite": "4:70-95", "year": 2032, "date": "2032", "doi": "（虛構資料，沒有 DOI）", "jp": 1, "species": "不適用（理論文章）", "topic": "範例迷宮學習", "authors": [["範例作者 I", ["第一作者"]], ["範例作者 J", []]], "ap": 1, "affil": "範例大學 範例研究所（虛構單位）", "abs": "This invented article is purely conceptual. It proposes a framework in which spatial cues gain weight as ambient light falls. No experiments are reported and no animals were used.", "absNote": "摘要是虛構的示範文字，來自書目檔，不是真實論文。", "pmid": null, "ident": "EX-0005", "fictional": true, "short": "EX-0005 理論架構", "kws": [], "kwT": [{"lv": "A", "n": "論文自己標的關鍵字", "src": "虛構書目檔裡寫的關鍵字", "items": ["cue weighting", "low light", "framework", "範例資料"], "none": "PubMed 上這篇沒有關鍵字欄位，這一層是空的。"}, {"lv": "B", "n": "標題與摘要裡的高頻詞", "src": "程式統計，可逐字核對", "items": [], "none": "沒有摘要可以統計。"}, {"lv": "C", "n": "全文高頻術語", "src": "程式統計 PDF 全文，附出現次數", "items": ["proxy token ×3", "pause letters ×3", "framework ×6", "cue ×6", "light ×6", "invented ×5", "cues ×4"], "none": "全文抽不到足夠的文字。"}, {"lv": "D", "n": "PubMed 的 MeSH 標引詞", "src": "虛構資料沒有 PubMed 紀錄", "items": [], "none": "這是虛構的示範資料，沒有 PubMed 紀錄，所以沒有 MeSH。", "note": ""}], "exps": [], "pending": false, "disc": "討論未擷取。整理討論段落需要 AI 做語意判斷，目前這條管線只做實驗與條件。", "dp": 1, "refPmids": [], "refIds": ["EX-0101", "EX-0102", "EX-0103", "EX-0109", "EX-0110", "EX-0111"], "refStat": {"total": 6, "parsed": 6, "pmid": 6, "hits": 7, "fail": [], "style": "作者-年份，例如 (Smith et al. 2017)", "ok": true, "styleNote": "括號式和內文其他數字不會混淆，引用位置可以可靠算出。"}, "topCited": [{"n": 4, "c": 2, "pg": [1, 2], "pmid": null, "xid": "EX-0109", "t": "Proxy YZ, Token AA. 2031. Rest between trials and maze accuracy. Pause Letters 2: 8-19. EX-0109", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 1, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0101", "t": "Exemplar AB, Sample CD. 2029. A tidal maze for exemplar mice. Range J 11: 74-88. EX-0101", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 2, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0103", "t": "Specimen GH, Mockup IJ. 2028. Cue separation among maze arms. Fiction Rev 5: 301-312. EX-0103", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 3, "c": 1, "pg": [1], "pmid": null, "xid": "EX-0102", "t": "Sample CD, Placeholder EF. 2029. Arm entries and cue strength in invented rodents. Range J 12: 20-31. EX-0102", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}, {"n": 5, "c": 1, "pg": [2], "pmid": null, "xid": "EX-0110", "t": "Hypothetic BB, Simulated CC. 2030. Distance travelled in square arenas. Pause Letters 1: 60-71. EX-0110", "why": ["程式只統計了出現位置，沒有整理引用時在講什麼（那需要 AI，目前沒做）"]}], "refNote": "虛構的參考文獻。只有書庫裡的另一本虛構書，才會被認成「引用了那一本」。"}], "figs": [{"pid": "p1", "id": "1A", "fig": 1, "p": 3, "ty": ["flow"], "d": "Tidal maze task: timeline of 10 training days followed by a recall test 7 days later", "ex": "範例潮汐迷宮任務"}, {"pid": "p1", "id": "1B", "fig": 1, "p": 3, "ty": ["flow"], "d": "Tidal maze task: schematic of the eight-arm maze with the lantern light above the baited arm", "ex": "範例潮汐迷宮任務"}, {"pid": "p1", "id": "2A", "fig": 2, "p": 3, "ty": ["bar"], "d": "Tidal maze task: bar graph of wrong-arm entries per trial on day 10 in the cue and control groups, mean ± s.e.m", "ex": "範例潮汐迷宮任務"}, {"pid": "p1", "id": "2B", "fig": 2, "p": 3, "ty": ["flow"], "d": "Tidal maze task: line plot of wrong-arm entries per trial across the 10 training days", "ex": "範例潮汐迷宮任務"}, {"pid": "p1", "id": "3A", "fig": 3, "p": 3, "ty": ["bar"], "d": "Lantern cue recall test: bar graph of latency to first entry into the baited arm", "ex": "範例燈籠線索回憶測試"}, {"pid": "p1", "id": "3B", "fig": 3, "p": 3, "ty": ["heat"], "d": "Lantern cue recall test: heat map of arm visits during the recall test, color-coded by number of visits", "ex": "範例燈籠線索回憶測試"}, {"pid": "p2", "id": "1A", "fig": 1, "p": 3, "ty": ["flow"], "d": "Tidal maze task: schematic of the short-rest and long-rest schedules", "ex": "範例潮汐迷宮任務"}, {"pid": "p2", "id": "1B", "fig": 1, "p": 3, "ty": ["flow"], "d": "Tidal maze task: timeline of 8 training days and the open arena test", "ex": "範例潮汐迷宮任務"}, {"pid": "p2", "id": "2A", "fig": 2, "p": 3, "ty": ["flow"], "d": "Tidal maze task: line plot of wrong-arm entries per trial across the 8 training days in both groups", "ex": "範例潮汐迷宮任務"}, {"pid": "p2", "id": "2B", "fig": 2, "p": 3, "ty": ["bar"], "d": "Tidal maze task: bar graph of wrong-arm entries per trial on day 8, mean ± s.e.m", "ex": "範例潮汐迷宮任務"}, {"pid": "p2", "id": "3A", "fig": 3, "p": 3, "ty": ["traj"], "d": "Open arena test: trajectory of one mouse from each group", "ex": "範例開放場域測試"}, {"pid": "p2", "id": "3B", "fig": 3, "p": 3, "ty": ["bar"], "d": "Open arena test: bar graph of distance travelled in 5 min", "ex": "範例開放場域測試"}, {"pid": "p3", "id": "1A", "fig": 1, "p": 3, "ty": ["flow"], "d": "Tidal maze task: timeline of 10 training days under dim light followed by a recall test 14 days later", "ex": "範例潮汐迷宮任務"}, {"pid": "p3", "id": "2A", "fig": 2, "p": 3, "ty": ["bar"], "d": "Tidal maze task: bar graph of wrong-arm entries per trial on day 10, mean ± s.e.m", "ex": "範例潮汐迷宮任務"}, {"pid": "p3", "id": "2B", "fig": 2, "p": 3, "ty": ["flow"], "d": "Tidal maze task: line plot of wrong-arm entries per trial across the 10 training days", "ex": "範例潮汐迷宮任務"}, {"pid": "p3", "id": "3A", "fig": 3, "p": 3, "ty": ["bar"], "d": "Lantern cue recall test: bar graph of latency to first entry into the baited arm", "ex": "範例燈籠線索回憶測試"}, {"pid": "p4", "id": "1A", "fig": 1, "p": 2, "ty": ["flow"], "d": "Line plot of pellets collected per hour over 24 h", "ex": "未對應到實驗"}, {"pid": "p4", "id": "1B", "fig": 1, "p": 2, "ty": ["bar"], "d": "Bar graph of pellets collected in the first hour of the dark phase", "ex": "未對應到實驗"}, {"pid": "p4", "id": "2A", "fig": 2, "p": 2, "ty": ["flow"], "d": "Line plot of pellets per hour under constant dim light", "ex": "未對應到實驗"}], "demo": true, "notes": {"p1": [{"k": "論文說的", "p": 3, "t": "第 10 天線索組平均進錯臂 0.8 次，對照組 2.1 次（虛構數字）。"}, {"k": "我的推論", "t": "如果燈籠只是讓小鼠更快認出目標臂，那拿掉燈籠後差異應該會消失——這是我自己想的，論文沒有這樣寫（虛構範例筆記）。"}], "p3": [{"k": "論文說的", "p": 2, "t": "這篇的照度是 50 lux，比 EX-0001 的 200 lux 暗很多（虛構數字）。"}, {"k": "我的推論", "t": "兩篇結論方向一致，但照度、試驗間隔和回憶間隔都不同，不能直接說「重複成功」——這是我自己的推論（虛構範例筆記）。"}]}};</script>
+<script>window.LIBRARY_TEXT={"EX-0001": {"style": "authoryear", "refs": [[1, "Exemplar AB, Sample CD, Placeholder EF (2029) A tidal maze for exemplar mice. Range J 11, 74-88. EX-0101", "EX-0101", 4, "Exemplar", "2029"], [2, "Sample CD, Placeholder EF (2029) Arm entries and cue strength in invented rodents. Range J 12, 20-31. EX-0102", "EX-0102", 4, "Sample", "2029"], [3, "Specimen GH, Mockup IJ (2028) Cue separation among maze arms. Fiction Rev 5, 301-312. EX-0103", "EX-0103", 4, "Specimen", "2028"], [4, "Mockup IJ, Dummy KL, Fictive MN (2029) Baiting schedules for circular mazes. Range J 12, 90-99. EX-0104", "EX-0104", 4, "Mockup", "2029"], [5, "Dummy KL, Imaginary OP (2030) Accuracy over repeated trials in a tidal maze. Fiction Rev 7, 44-58. EX-0105", "EX-0105", 4, "Dummy", "2030"], [6, "Fictive MN, Notional QR, Pretend ST (2028) Lantern light as a spatial cue. Cue Studies 3, 112-120. EX-0106", "EX-0106", 4, "Fictive", "2028"], [7, "Imaginary OP, Synthetic UV (2030) Latency to first entry in baited mazes. Cue Studies 4, 15-27. EX-0107", "EX-0107", 4, "Imaginary", "2030"], [8, "Notional QR, Faux WX (2031) Housing temperature and maze behaviour. Range J 13, 5-16. EX-0108", "EX-0108", 4, "Notional", "2031"]], "cites": {"EX-0101": [1, 3], "EX-0102": [1], "EX-0103": [1], "EX-0104": [1], "EX-0105": [1], "EX-0106": [1], "EX-0107": [3], "EX-0108": [3]}, "sents": [[1, "【範例】Lantern-cue training improves tidal maze accuracy in exemplar mice 範例作者 A, 範例作者 B, 範例作者 C 範例期刊 A 12:101-115 (2031) FICTIONAL DEMONSTRATION DATA."], [1, "This text was invented for a demonstration site."], [1, "It is not a real publication and nothing in it was measured."], [1, "We invented a small study in which exemplar mice (strain EX-M1) learned a tidal maze, an eight-arm circular maze in which one arm is baited on each trial."], [1, "Mice trained with a lantern cue made fewer wrong-arm entries than mice trained without the cue."], [1, "A later recall test showed that the lantern cue also shortened the time to first entry into the baited arm."], [1, "Maze learning has been described in several earlier invented reports (Exemplar et al. 2029; Sample and Placeholder 2029)."], [1, "Cue training is thought to help mice tell the arms apart (Specimen and Mockup 2028)."], [1, "The tidal maze was introduced by Mockup and colleagues (Mockup et al. 2029) and has since been used to follow accuracy over repeated trials (Dummy and Imaginary 2030)."], [1, "Here we ask whether a lantern cue changes accuracy (Fictive et al. 2028)."], [2, "Adult male exemplar mice (strain EX-M1) were housed under a 12 h light/dark cycle with free access to water."], [2, "Group size was 14 mice per group for the tidal maze task."], [2, "The tidal maze is a circular maze with eight arms, each 40 cm long."], [2, "On each trial one arm was baited with a sucrose pellet, and the bait moved to a new arm on the next trial."], [2, "Mice completed 6 trials per day for 10 consecutive days."], [2, "The inter-trial interval was 3 min."], [2, "The maze was lit at 200 lux."], [2, "Wrong-arm entries were counted by an observer who was blind to group."], [2, "In the cue group a small lantern light was placed above the baited arm during training."], [2, "The control group was trained in the same maze without the lantern light."], [2, "Recall was tested 7 days after the last training day."], [2, "On the recall test the lantern light was off and the time to first entry into the baited arm was recorded."], [2, "The test lasted at most 120 s per mouse."], [3, "Across the 10 training days the cue group made fewer wrong-arm entries per trial than the control group, and the difference first appeared on day 4 (Imaginary and Synthetic 2030)."], [3, "By day 10 the cue group averaged 0.8 wrong-arm entries per trial and the control group averaged 2.1."], [3, "On the recall test the cue group entered the baited arm sooner than the control group (Notional et al. 2031)."], [3, "Median latency was 18 s in the cue group and 41 s in the control group."], [3, "In this invented study a lantern cue was linked to better accuracy and a faster recall."], [3, "Earlier invented work reached a similar view (Exemplar et al. 2029)."], [3, "Because the study is fictional, no claim about real animals follows from it."], [3, "Figure 1."], [3, "Study design."], [3, "(A) Tidal maze task: timeline of 10 training days followed by a recall test 7 days later."], [3, "(B) Tidal maze task: schematic of the eight-arm maze with the lantern light above the baited arm."], [3, "Figure 2."], [3, "Tidal maze task performance."], [3, "(A) Tidal maze task: bar graph of wrong-arm entries per trial on day 10 in the cue and control groups, mean ± s.e.m."], [3, "(B) Tidal maze task: line plot of wrong-arm entries per trial across the 10 training days."], [3, "Figure 3."], [3, "Recall after lantern cue training."], [3, "(A) Lantern cue recall test: bar graph of latency to first entry into the baited arm."], [3, "(B) Lantern cue recall test: heat map of arm visits during the recall test, color-coded by number of visits."]], "caps": [[1, 3, "Figure 1. Study design. (A) Tidal maze task: timeline of 10 training days followed by a recall test 7 days later. (B) Tidal maze task: schematic of the eight-arm maze with the lantern light above the baited arm."], [2, 3, "Figure 2. Tidal maze task performance. (A) Tidal maze task: bar graph of wrong-arm entries per trial on day 10 in the cue and control groups, mean ± s.e.m. (B) Tidal maze task: line plot of wrong-arm entries per trial across the 10 training days."], [3, 3, "Figure 3. Recall after lantern cue training. (A) Lantern cue recall test: bar graph of latency to first entry into the baited arm. (B) Lantern cue recall test: heat map of arm visits during the recall test, color-coded by number of visits."]], "doc": [["p", "【範例】Lantern-cue training improves tidal maze accuracy in exemplar mice 範例作者 A, 範例作者 B, 範例作者 C 範例期刊 A 12:101-115 (2031) FICTIONAL DEMONSTRATION DATA. This text was invented for a demonstration site. It is not a real publication and nothing in it was measured.", 1, "other"], ["h", "Abstract", 1, "abs"], ["p", "We invented a small study in which exemplar mice (strain EX-M1) learned a tidal maze, an eight-arm circular maze in which one arm is baited on each trial. Mice trained with a lantern cue made fewer wrong-arm entries than mice trained without the cue. A later recall test showed that the lantern cue also shortened the time to first entry into the baited arm.", 1, "abs"], ["h", "Introduction", 1, "intro"], ["p", "Maze learning has been described in several earlier invented reports (Exemplar et al. 2029; Sample and Placeholder 2029). Cue training is thought to help mice tell the arms apart (Specimen and Mockup 2028). The tidal maze was introduced by Mockup and colleagues (Mockup et al. 2029) and has since been used to follow accuracy over repeated trials (Dummy and Imaginary 2030). Here we ask whether a lantern cue changes accuracy (Fictive et al. 2028).", 1, "intro"], ["h", "Methods", 2, "meth"], ["s", "Animals", 2, "meth"], ["p", "Adult male exemplar mice (strain EX-M1) were housed under a 12 h light/dark cycle with free access to water. Group size was 14 mice per group for the tidal maze task.", 2, "meth"], ["s", "Tidal maze task", 2, "meth"], ["p", "The tidal maze is a circular maze with eight arms, each 40 cm long. On each trial one arm was baited with a sucrose pellet, and the bait moved to a new arm on the next trial. Mice completed 6 trials per day for 10 consecutive days. The inter-trial interval was 3 min. The maze was lit at 200 lux. Wrong-arm entries were counted by an observer who was blind to group.", 2, "meth"], ["s", "Lantern cue training", 2, "meth"], ["p", "In the cue group a small lantern light was placed above the baited arm during training. The control group was trained in the same maze without the lantern light.", 2, "meth"], ["s", "Lantern cue recall test", 2, "meth"], ["p", "Recall was tested 7 days after the last training day. On the recall test the lantern light was off and the time to first entry into the baited arm was recorded. The test lasted at most 120 s per mouse.", 2, "meth"], ["h", "Results", 3, "res"], ["s", "Cue training reduced wrong-arm entries", 3, "res"], ["p", "Across the 10 training days the cue group made fewer wrong-arm entries per trial than the control group, and the difference first appeared on day 4 (Imaginary and Synthetic 2030). By day 10 the cue group averaged 0.8 wrong-arm entries per trial and the control group averaged 2.1.", 3, "res"], ["s", "Cue training shortened latency at recall", 3, "res"], ["p", "On the recall test the cue group entered the baited arm sooner than the control group (Notional et al. 2031). Median latency was 18 s in the cue group and 41 s in the control group.", 3, "res"], ["h", "Discussion", 3, "disc"], ["p", "In this invented study a lantern cue was linked to better accuracy and a faster recall. Earlier invented work reached a similar view (Exemplar et al. 2029). Because the study is fictional, no claim about real animals follows from it. Figure 1. Study design. (A) Tidal maze task: timeline of 10 training days followed by a recall test 7 days later. (B) Tidal maze task: schematic of the eight-arm maze with the lantern light above the baited arm.", 3, "disc"], ["p", "Figure 2. Tidal maze task performance. (A) Tidal maze task: bar graph of wrong-arm entries per trial on day 10 in the cue and control groups, mean ± s.e.m. (B) Tidal maze task: line plot of wrong-arm entries per trial across the 10 training days. Figure 3. Recall after lantern cue training. (A) Lantern cue recall test: bar graph of latency to first entry into the baited arm. (B) Lantern cue recall test: heat map of arm visits during the recall test, color-coded by number of visits.", 3, "fig"]], "pdf": null, "pdfName": null}, "EX-0002": {"style": "bracket", "refs": [[1, "Exemplar AB, Sample CD, Placeholder EF et al. A tidal maze for exemplar mice. Range J 2029;11:74-88. EX-0101", "EX-0101", 4, "Exemplar", "2029"], [2, "Sample CD, Placeholder EF. Arm entries and cue strength in invented rodents. Range J 2029;12:20-31. EX-0102", "EX-0102", 4, "Sample", "2029"], [3, "Specimen GH, Mockup IJ. Cue separation among maze arms. Fiction Rev 2028;5:301-312. EX-0103", "EX-0103", 4, "Specimen", "2028"], [4, "Proxy YZ, Token AA et al. Rest between trials and maze accuracy. Pause Letters 2031;2:8-19. EX-0109", "EX-0109", 4, "Proxy", "2031"], [5, "Hypothetic BB, Simulated CC. Distance travelled in square arenas. Pause Letters 2030;1:60-71. EX-0110", "EX-0110", 4, "Hypothetic", "2030"], [6, "de Mock DD, Sham EE et al. Spacing of trials in circular mazes. Pause Letters 2032;3:1-12. EX-0111", "EX-0111", 4, "", "2032"], [7, "範例作者 A, 範例作者 B, 範例作者 C. Lantern-cue training improves tidal maze accuracy in exemplar mice. 範例期刊 A 2031;12:101-115. EX-0001", "EX-0001", 4, "", "2031"]], "cites": {"EX-0101": [1], "EX-0102": [1, 3], "EX-0103": [1], "EX-0109": [1, 3], "EX-0110": [1, 3], "EX-0111": [1, 3], "EX-0001": [1]}, "sents": [[1, "【範例】Rest interval length shapes tidal maze performance in exemplar mice 範例作者 D, 範例作者 E 範例期刊 B 4:33-47 (2032) FICTIONAL DEMONSTRATION DATA."], [1, "This text was invented for a demonstration site."], [1, "It is not a real publication and nothing in it was measured."], [1, "We invented a study in which exemplar mice (strain EX-M1) ran the tidal maze with either a short or a long rest between trials."], [1, "Mice with the long rest made fewer wrong-arm entries on the last training day."], [1, "A separate arena test found no difference in exploration between the two groups."], [1, "The tidal maze was introduced in earlier invented work [1] and has been used with several baiting schedules [2,3]."], [1, "Rest between trials may change accuracy [4-6]."], [1, "A lantern cue is known to help in this maze [7]."], [1, "Here we vary the rest interval and keep the cue constant."], [2, "Adult male exemplar mice (strain EX-M1) were used."], [2, "Group size was 10 mice per group for the tidal maze task and 10 mice per group for the open arena test."], [2, "The tidal maze had eight arms, each 40 cm long, and one arm was baited with a sucrose pellet on each trial."], [2, "Mice completed 4 trials per day for 8 consecutive days."], [2, "The rest between trials was 2 min in the short-rest group and 10 min in the long-rest group."], [2, "The maze was lit at 90 lux."], [2, "All mice were trained with the lantern light above the baited arm."], [2, "Mice were placed in a square arena 60 cm on each side for 5 min on the day after the last training day."], [2, "The distance travelled was recorded by an overhead camera."], [3, "Across the 8 training days both groups improved [2]."], [3, "On day 8 the short-rest group averaged 1.9 wrong-arm entries per trial and the long-rest group averaged 1.1."], [3, "In the open arena the two groups travelled similar distances [5]."], [3, "The mean distance was 14 m in both groups."], [3, "In this invented study a longer rest was linked to better accuracy without changing exploration, in line with earlier invented work [4,6]."], [3, "Because the study is fictional, no claim about real animals follows from it."], [3, "Figure 1."], [3, "Rest interval design."], [3, "(A) Tidal maze task: schematic of the short-rest and long-rest schedules."], [3, "(B) Tidal maze task: timeline of 8 training days and the open arena test."], [3, "Figure 2."], [3, "Tidal maze task performance."], [3, "(A) Tidal maze task: line plot of wrong-arm entries per trial across the 8 training days in both groups."], [3, "(B) Tidal maze task: bar graph of wrong-arm entries per trial on day 8, mean ± s.e.m."], [3, "Figure 3."], [3, "Open arena test."], [3, "(A) Open arena test: trajectory of one mouse from each group."], [3, "(B) Open arena test: bar graph of distance travelled in 5 min."]], "caps": [[1, 3, "Figure 1. Rest interval design. (A) Tidal maze task: schematic of the short-rest and long-rest schedules. (B) Tidal maze task: timeline of 8 training days and the open arena test."], [2, 3, "Figure 2. Tidal maze task performance. (A) Tidal maze task: line plot of wrong-arm entries per trial across the 8 training days in both groups. (B) Tidal maze task: bar graph of wrong-arm entries per trial on day 8, mean ± s.e.m."], [3, 3, "Figure 3. Open arena test. (A) Open arena test: trajectory of one mouse from each group. (B) Open arena test: bar graph of distance travelled in 5 min."]], "doc": [["p", "【範例】Rest interval length shapes tidal maze performance in exemplar mice 範例作者 D, 範例作者 E 範例期刊 B 4:33-47 (2032) FICTIONAL DEMONSTRATION DATA. This text was invented for a demonstration site. It is not a real publication and nothing in it was measured.", 1, "other"], ["h", "Abstract", 1, "abs"], ["p", "We invented a study in which exemplar mice (strain EX-M1) ran the tidal maze with either a short or a long rest between trials. Mice with the long rest made fewer wrong-arm entries on the last training day. A separate arena test found no difference in exploration between the two groups.", 1, "abs"], ["h", "Introduction", 1, "intro"], ["p", "The tidal maze was introduced in earlier invented work [1] and has been used with several baiting schedules [2,3]. Rest between trials may change accuracy [4-6]. A lantern cue is known to help in this maze [7]. Here we vary the rest interval and keep the cue constant.", 1, "intro"], ["h", "Methods", 2, "meth"], ["s", "Animals", 2, "meth"], ["p", "Adult male exemplar mice (strain EX-M1) were used. Group size was 10 mice per group for the tidal maze task and 10 mice per group for the open arena test.", 2, "meth"], ["s", "Tidal maze task", 2, "meth"], ["p", "The tidal maze had eight arms, each 40 cm long, and one arm was baited with a sucrose pellet on each trial. Mice completed 4 trials per day for 8 consecutive days. The rest between trials was 2 min in the short-rest group and 10 min in the long-rest group. The maze was lit at 90 lux. All mice were trained with the lantern light above the baited arm.", 2, "meth"], ["s", "Open arena test", 2, "meth"], ["p", "Mice were placed in a square arena 60 cm on each side for 5 min on the day after the last training day. The distance travelled was recorded by an overhead camera.", 2, "meth"], ["h", "Results", 3, "res"], ["s", "Long rest improved accuracy", 3, "res"], ["p", "Across the 8 training days both groups improved [2]. On day 8 the short-rest group averaged 1.9 wrong-arm entries per trial and the long-rest group averaged 1.1.", 3, "res"], ["s", "Exploration did not differ", 3, "res"], ["p", "In the open arena the two groups travelled similar distances [5]. The mean distance was 14 m in both groups.", 3, "res"], ["h", "Discussion", 3, "disc"], ["p", "In this invented study a longer rest was linked to better accuracy without changing exploration, in line with earlier invented work [4,6]. Because the study is fictional, no claim about real animals follows from it. Figure 1. Rest interval design. (A) Tidal maze task: schematic of the short-rest and long-rest schedules. (B) Tidal maze task: timeline of 8 training days and the open arena test. Figure 2. Tidal maze task performance. (A) Tidal maze task: line plot of wrong-arm entries per trial across the 8 training days in both groups. (B) Tidal maze task: bar graph of wrong-arm entries per trial on day 8, mean ± s.e.m.", 3, "disc"], ["p", "Figure 3. Open arena test. (A) Open arena test: trajectory of one mouse from each group. (B) Open arena test: bar graph of distance travelled in 5 min.", 3, "fig"]], "pdf": null, "pdfName": null}, "EX-0003": {"style": "paren", "refs": [[1, "範例作者 A, 範例作者 B, 範例作者 C. Lantern-cue training improves tidal maze accuracy in exemplar mice. 範例期刊 A. 2031;12:101-115. EX-0001", "EX-0001", 4, "", "2031"], [2, "Sample CD, Placeholder EF. Arm entries and cue strength in invented rodents. Range J. 2029;12:20-31. EX-0102", "EX-0102", 4, "Sample", "2029"], [3, "Mockup IJ, Dummy KL, Fictive MN. Baiting schedules for circular mazes. Range J. 2029;12:90-99. EX-0104", "EX-0104", 4, "Mockup", "2029"], [4, "Proxy YZ, Token AA. Rest between trials and maze accuracy. Pause Letters. 2031;2:8-19. EX-0109", "EX-0109", 4, "Proxy", "2031"], [5, "Hypothetic BB, Simulated CC. Distance travelled in square arenas. Pause Letters. 2030;1:60-71. EX-0110", "EX-0110", 4, "Hypothetic", "2030"], [6, "Demock DD, Sham EE. Spacing of trials in circular mazes. Pause Letters. 2032;3:1-12. EX-0111", "EX-0111", 4, "Demock", "2032"], [7, "Dummy KL, Imaginary OP. Accuracy over repeated trials in a tidal maze. Fiction Rev. 2030;7:44-58. EX-0105", "EX-0105", 4, "Dummy", "2030"], [8, "範例作者 I, 範例作者 J. A conceptual framework for cue use under low light. 範例期刊 B. 2032;4:70-95. EX-0005", "EX-0005", 4, "", "2032"]], "cites": {"EX-0001": [1, 3], "EX-0102": [1], "EX-0104": [1], "EX-0005": [1, 3], "EX-0109": [1], "EX-0110": [1], "EX-0111": [1], "EX-0105": [3]}, "sents": [[1, "【範例】A replication of tidal maze accuracy and lantern cue recall under dim light 範例作者 F, 範例作者 G, 範例作者 H 範例期刊 C 9:210-224 (2033) FICTIONAL DEMONSTRATION DATA."], [1, "This text was invented for a demonstration site."], [1, "It is not a real publication and nothing in it was measured."], [1, "We invented a replication of an earlier invented study of lantern-cue training (1)."], [1, "Exemplar mice (strain EX-M1) were trained in the tidal maze under dim light."], [1, "The cue group again made fewer wrong-arm entries than the control group, and recall of the lantern cue was again faster in the cue group."], [1, "Lantern-cue training was first described in an invented report (1)."], [1, "Its effect on accuracy in the tidal maze has been tested under bright light (2,3) but not under dim light."], [1, "A conceptual framework suggests that cues matter most when light is low (8)."], [1, "Rest between trials may also matter (4-6), so we kept it fixed."], [2, "Adult male exemplar mice (strain EX-M1) aged 12 weeks were used."], [2, "Group size was 12 mice per group for the tidal maze task."], [2, "The tidal maze had eight arms, each 40 cm long, and one arm was baited with a sucrose pellet on each trial."], [2, "Mice completed 6 trials per day for 10 consecutive days."], [2, "The inter-trial interval was 5 min."], [2, "The maze was lit at 50 lux."], [2, "Wrong-arm entries were scored from video by a person who did not know the group."], [2, "Recall was tested 14 days after the last training day."], [2, "On the recall test the lantern light was off and the time to first entry into the baited arm was recorded."], [2, "The test lasted at most 90 s per mouse."], [3, "Under dim light the cue group again made fewer wrong-arm entries per trial than the control group (7)."], [3, "By day 10 the cue group averaged 1.2 wrong-arm entries per trial and the control group averaged 2.6."], [3, "Median latency to first entry was 25 s in the cue group and 52 s in the control group."], [3, "This invented replication agrees with the earlier invented study (1) and with the conceptual framework (8)."], [3, "Because the study is fictional, no claim about real animals follows from it."], [3, "Figure 1."], [3, "Replication design."], [3, "(A) Tidal maze task: timeline of 10 training days under dim light followed by a recall test 14 days later."], [3, "Figure 2."], [3, "Tidal maze task under dim light."], [3, "(A) Tidal maze task: bar graph of wrong-arm entries per trial on day 10, mean ± s.e.m."], [3, "(B) Tidal maze task: line plot of wrong-arm entries per trial across the 10 training days."], [3, "Figure 3."], [3, "Lantern cue recall test."], [3, "(A) Lantern cue recall test: bar graph of latency to first entry into the baited arm."]], "caps": [[1, 3, "Figure 1. Replication design. (A) Tidal maze task: timeline of 10 training days under dim light followed by a recall test 14 days later."], [2, 3, "Figure 2. Tidal maze task under dim light. (A) Tidal maze task: bar graph of wrong-arm entries per trial on day 10, mean ± s.e.m. (B) Tidal maze task: line plot of wrong-arm entries per trial across the 10 training days."], [3, 3, "Figure 3. Lantern cue recall test. (A) Lantern cue recall test: bar graph of latency to first entry into the baited arm."]], "doc": [["p", "【範例】A replication of tidal maze accuracy and lantern cue recall under dim light 範例作者 F, 範例作者 G, 範例作者 H 範例期刊 C 9:210-224 (2033) FICTIONAL DEMONSTRATION DATA. This text was invented for a demonstration site. It is not a real publication and nothing in it was measured.", 1, "other"], ["h", "Abstract", 1, "abs"], ["p", "We invented a replication of an earlier invented study of lantern-cue training (1). Exemplar mice (strain EX-M1) were trained in the tidal maze under dim light. The cue group again made fewer wrong-arm entries than the control group, and recall of the lantern cue was again faster in the cue group.", 1, "abs"], ["h", "Introduction", 1, "intro"], ["p", "Lantern-cue training was first described in an invented report (1). Its effect on accuracy in the tidal maze has been tested under bright light (2,3) but not under dim light. A conceptual framework suggests that cues matter most when light is low (8). Rest between trials may also matter (4-6), so we kept it fixed.", 1, "intro"], ["h", "Methods", 2, "meth"], ["s", "Animals", 2, "meth"], ["p", "Adult male exemplar mice (strain EX-M1) aged 12 weeks were used. Group size was 12 mice per group for the tidal maze task.", 2, "meth"], ["s", "Tidal maze task", 2, "meth"], ["p", "The tidal maze had eight arms, each 40 cm long, and one arm was baited with a sucrose pellet on each trial. Mice completed 6 trials per day for 10 consecutive days. The inter-trial interval was 5 min. The maze was lit at 50 lux. Wrong-arm entries were scored from video by a person who did not know the group.", 2, "meth"], ["s", "Lantern cue recall test", 2, "meth"], ["p", "Recall was tested 14 days after the last training day. On the recall test the lantern light was off and the time to first entry into the baited arm was recorded. The test lasted at most 90 s per mouse.", 2, "meth"], ["h", "Results", 3, "res"], ["s", "Accuracy under dim light", 3, "res"], ["p", "Under dim light the cue group again made fewer wrong-arm entries per trial than the control group (7). By day 10 the cue group averaged 1.2 wrong-arm entries per trial and the control group averaged 2.6.", 3, "res"], ["s", "Recall of the lantern cue", 3, "res"], ["p", "Median latency to first entry was 25 s in the cue group and 52 s in the control group.", 3, "res"], ["h", "Discussion", 3, "disc"], ["p", "This invented replication agrees with the earlier invented study (1) and with the conceptual framework (8). Because the study is fictional, no claim about real animals follows from it. Figure 1. Replication design. (A) Tidal maze task: timeline of 10 training days under dim light followed by a recall test 14 days later. Figure 2. Tidal maze task under dim light. (A) Tidal maze task: bar graph of wrong-arm entries per trial on day 10, mean ± s.e.m. (B) Tidal maze task: line plot of wrong-arm entries per trial across the 10 training days.", 3, "disc"], ["p", "Figure 3. Lantern cue recall test. (A) Lantern cue recall test: bar graph of latency to first entry into the baited arm.", 3, "fig"]], "pdf": null, "pdfName": null}, "EX-0004": {"style": "super", "refs": [[1, "Exemplar, A. B., Sample, C. D. & Placeholder, E. F. A tidal maze for exemplar mice. Range J 11, 74-88 (2029). EX-0101", "EX-0101", 3, "Exemplar", "2029"], [2, "Notional, Q. R., Pretend, S. T. Foraging rhythms in invented species. Rhythm Notes 2, 5-17 (2031). EX-0113", "EX-0113", 3, "Notional", "2031"], [3, "Faux, W. X., Synthetic, U. V. Cue use in exemplar rats. Rhythm Notes 3, 40-52 (2031). EX-0114", "EX-0114", 3, "Faux", "2031"], [4, "範例作者 A, 範例作者 B, 範例作者 C. Lantern-cue training improves tidal maze accuracy in exemplar mice. 範例期刊 A 12, 101-115 (2031). EX-0001", "EX-0001", 3, "", "2031"], [5, "Token, A. A., Proxy, Y. Z. Light and the timing of foraging. Rhythm Notes 4, 22-35 (2032). EX-0112", "EX-0112", 3, "Token", "2032"], [6, "Imaginary, O. P., Fictive, M. N. Dim light and activity peaks. Rhythm Notes 4, 36-47 (2032). EX-0115", "EX-0115", 3, "Imaginary", "2032"]], "cites": {"EX-0101": [1, 2], "EX-0114": [1], "EX-0112": [1], "EX-0115": [1]}, "sents": [[1, "【範例】Pellet foraging in exemplar rats follows a daily rhythm 範例作者 K, 範例作者 L 範例期刊 A 13:55-68 (2032) FICTIONAL DEMONSTRATION DATA."], [1, "This text was invented for a demonstration site."], [1, "It is not a real publication and nothing in it was measured."], [1, "We invented a study of pellet foraging in exemplar rats."], [1, "Foraging peaked at the start of the dark phase and fell steadily afterwards."], [1, "The pattern was weaker in rats housed under constant dim light."], [1, "Foraging rhythms have been described in many invented species1,2."], [1, "Rats that learn a maze use cues3 and a lantern cue has been reported to help4."], [1, "Rhythms in foraging may depend on light5,6, which we test here."], [2, "Rats collected the most pellets in the first hour of the dark phase."], [2, "The invented rhythm resembles earlier invented reports1,5."], [2, "Under constant dim light the peak was smaller6."], [2, "The effect was seen in both housing rooms."], [2, "Figure 1."], [2, "Foraging rhythm."], [2, "(A) Line plot of pellets collected per hour over 24 h."], [2, "(B) Bar graph of pellets collected in the first hour of the dark phase."], [2, "Figure 2."], [2, "Constant dim light."], [2, "(A) Line plot of pellets per hour under constant dim light."]], "caps": [[1, 2, "Figure 1. Foraging rhythm. (A) Line plot of pellets collected per hour over 24 h. (B) Bar graph of pellets collected in the first hour of the dark phase."], [2, 2, "Figure 2. Constant dim light. (A) Line plot of pellets per hour under constant dim light."]], "doc": [["p", "【範例】Pellet foraging in exemplar rats follows a daily rhythm 範例作者 K, 範例作者 L 範例期刊 A 13:55-68 (2032) FICTIONAL DEMONSTRATION DATA. This text was invented for a demonstration site. It is not a real publication and nothing in it was measured.", 1, "other"], ["h", "Abstract", 1, "abs"], ["p", "We invented a study of pellet foraging in exemplar rats. Foraging peaked at the start of the dark phase and fell steadily afterwards. The pattern was weaker in rats housed under constant dim light.", 1, "abs"], ["h", "Introduction", 1, "intro"], ["p", "Foraging rhythms have been described in many invented species1,2. Rats that learn a maze use cues3 and a lantern cue has been reported to help4. Rhythms in foraging may depend on light5,6, which we test here.", 1, "intro"], ["h", "Results", 2, "res"], ["s", "Foraging followed a daily rhythm", 2, "res"], ["p", "Rats collected the most pellets in the first hour of the dark phase. The invented rhythm resembles earlier invented reports1,5.", 2, "res"], ["s", "Dim light weakened the rhythm", 2, "res"], ["p", "Under constant dim light the peak was smaller6. The effect was seen in both housing rooms. Figure 1. Foraging rhythm. (A) Line plot of pellets collected per hour over 24 h. (B) Bar graph of pellets collected in the first hour of the dark phase. Figure 2. Constant dim light. (A) Line plot of pellets per hour under constant dim light.", 2, "res"]], "pdf": null, "pdfName": null}, "EX-0005": {"style": "authoryear", "refs": [[1, "Exemplar AB, Sample CD. 2029. A tidal maze for exemplar mice. Range J 11: 74-88. EX-0101", "EX-0101", 3, "Exemplar", "2029"], [2, "Specimen GH, Mockup IJ. 2028. Cue separation among maze arms. Fiction Rev 5: 301-312. EX-0103", "EX-0103", 3, "Specimen", "2028"], [3, "Sample CD, Placeholder EF. 2029. Arm entries and cue strength in invented rodents. Range J 12: 20-31. EX-0102", "EX-0102", 3, "Sample", "2029"], [4, "Proxy YZ, Token AA. 2031. Rest between trials and maze accuracy. Pause Letters 2: 8-19. EX-0109", "EX-0109", 3, "Proxy", "2031"], [5, "Hypothetic BB, Simulated CC. 2030. Distance travelled in square arenas. Pause Letters 1: 60-71. EX-0110", "EX-0110", 3, "Hypothetic", "2030"], [6, "Demock DD, Sham EE. 2032. Spacing of trials in circular mazes. Pause Letters 3: 1-12. EX-0111", "EX-0111", 3, "Demock", "2032"]], "cites": {"EX-0101": [1], "EX-0103": [1], "EX-0102": [1], "EX-0109": [1, 2], "EX-0110": [2], "EX-0111": [2]}, "sents": [[1, "【範例】A conceptual framework for cue use under low light 範例作者 I, 範例作者 J 範例期刊 B 4:70-95 (2032) FICTIONAL DEMONSTRATION DATA."], [1, "This text was invented for a demonstration site."], [1, "It is not a real publication and nothing in it was measured."], [1, "This invented article is purely conceptual."], [1, "It proposes a framework in which spatial cues gain weight as ambient light falls."], [1, "No experiments are reported and no animals were used."], [1, "Spatial cues have long been studied in invented work (Exemplar et al. 2029; Specimen and Mockup 2028)."], [1, "Most reports use bright rooms (Sample and Placeholder 2029)."], [1, "The framework below asks what changes when light is low (Proxy and Token 2031)."], [2, "The framework We suppose that an animal weighs each cue by how reliable it seems."], [2, "Under bright light many cues are reliable, so each adds little."], [2, "Under low light fewer cues are reliable, so a single cue can dominate (Hypothetic and Simulated 2030)."], [2, "The framework predicts that a cue should help more as light falls (Demock and Sham 2032)."], [2, "Open questions The framework does not say how weights are learned."], [2, "It also leaves open how rest between trials changes the weights (Proxy and Token 2031)."], [2, "These are invented questions for a demonstration, and no answer is implied."]], "caps": [], "doc": [["p", "【範例】A conceptual framework for cue use under low light 範例作者 I, 範例作者 J 範例期刊 B 4:70-95 (2032) FICTIONAL DEMONSTRATION DATA. This text was invented for a demonstration site. It is not a real publication and nothing in it was measured.", 1, "other"], ["h", "Abstract", 1, "abs"], ["p", "This invented article is purely conceptual. It proposes a framework in which spatial cues gain weight as ambient light falls. No experiments are reported and no animals were used.", 1, "abs"], ["h", "Introduction", 1, "intro"], ["p", "Spatial cues have long been studied in invented work (Exemplar et al. 2029; Specimen and Mockup 2028). Most reports use bright rooms (Sample and Placeholder 2029). The framework below asks what changes when light is low (Proxy and Token 2031).", 1, "intro"], ["p", "The framework We suppose that an animal weighs each cue by how reliable it seems. Under bright light many cues are reliable, so each adds little. Under low light fewer cues are reliable, so a single cue can dominate (Hypothetic and Simulated 2030). The framework predicts that a cue should help more as light falls (Demock and Sham 2032). Open questions The framework does not say how weights are learned. It also leaves open how rest between trials changes the weights (Proxy and Token 2031). These are invented questions for a demonstration, and no answer is implied.", 2, "intro"]], "pdf": null, "pdfName": null}};window.LIBRARY_VERS={};</script>
+<script>window.LIBRARY_RULES={"cues": [["限制", "\\b(limitations?|future stud(?:y|ies)|remains? unclear|not yet known|further investigation)\\b"], ["與他人比較", "\\b(consistent with|in contrast|similar to|previously reported|in line with|agrees? with)\\b"], ["推測", "\\b(may|might|could|possibly|likely|speculat\\w*)\\b"], ["主張", "\\b(suggests?|suggested|indicates?|indicated|demonstrates?|demonstrated|reveals?|revealed|supports?|supported|shows?|showed|shown|concludes?|concluded)\\b"]], "xcat": [["迷宮與空間學習", "maze|spatial|barnes|navigation"], ["記憶回憶測試", "recall|retention|memory test|recognition|object"], ["恐懼制約", "fear|freez|conditioning|extinction"], ["探索與焦慮", "open (arena|field)|elevated plus|anxiety|light.?dark|marble"], ["睡眠", "sleep"], ["覓食與節律", "forag|rhythm|circadian"], ["分子、組織與影像", "western|blot|immuno|staining|pcr|rna|sequenc|imaging|microscop"], ["電生理", "electro|patch|recording|ltp|field potential"]]};</script>
+<script>window.LIBRARY_EXTRA={"read": ["EX-0001"], "vers": {"EX-0003": {"kind": "預印本", "where": "範例預印本庫", "year": "2032", "id": "EX-0003-P", "diffs": [["每組隻數", "10 隻", "12 隻"], ["第 10 天線索組進錯臂（每次試驗）", "1.4 次", "1.2 次"]]}}, "refex": {"EX-0001": {"ex": [["Exemplar AB, Sample CD, Placeholder EF", "au"], " ", ["(2029)", "yr"], " ", ["A tidal maze for exemplar mice.", "ti"], " ", ["Range J", "jo"], " ", ["11, 74-88.", "vp"]]}, "EX-0002": {"ex": [["Exemplar AB, Sample CD, Placeholder EF et al.", "au"], " ", ["A tidal maze for exemplar mice.", "ti"], " ", ["Range J", "jo"], " ", ["2029", "yr"], [";11:74-88.", "vp"]], "odd": [{"n": 6, "parts": [["de Mock DD, Sham EE et al.", "au"], " ", ["Spacing of trials in circular mazes.", "ti"], " ", ["Pause Letters", "jo"], " ", ["2032", "yr"], [";3:1-12.", "vp"]], "why": "這條是小寫 de 開頭。我把作者判讀成「de Mock」，但其他篇寫成「Demock」，不確定是不是同一個人。"}]}, "EX-0003": {"ex": [["範例作者 A, 範例作者 B, 範例作者 C.", "au"], " ", ["Lantern-cue training improves tidal maze accuracy in exemplar mice.", "ti"], " ", ["範例期刊 A.", "jo"], " ", ["2031", "yr"], [";12:101-115.", "vp"]]}, "EX-0004": {"ex": [["Exemplar, A. B., Sample, C. D. & Placeholder, E. F.", "au"], " ", ["A tidal maze for exemplar mice.", "ti"], " ", ["Range J", "jo"], " ", ["11, 74-88", "vp"], " ", ["(2029).", "yr"]]}, "EX-0005": {"ex": [["Exemplar AB, Sample CD.", "au"], " ", ["2029.", "yr"], " ", ["A tidal maze for exemplar mice.", "ti"], " ", ["Range J", "jo"], " ", ["11: 74-88.", "vp"]]}}, "citeodd": {"EX-0004": "這篇的引用是上標數字，抽成文字後跟前一個字黏在一起（species1,2）。我判讀成引用第 1、2 條，但也可能是別的數字。"}, "seedNotes": [{"pid": "EX-0001", "t": "p", "has": "Median latency was 18 s", "kind": "sent", "quote": "Median latency was 18 s in the cue group and 41 s in the control group.", "text": "回憶快了一倍多。但每組幾隻？Methods 說 14 隻，回憶測試那段卻沒寫隻數，要記得（虛構範例筆記）。"}, {"pid": "EX-0001", "t": "p", "cat": "intro", "kind": "sent", "quote": "Cue training is thought to help mice tell the arms apart (Specimen and Mockup 2028).", "text": "這句是在講別人的研究，不是這篇的發現（虛構範例筆記）。"}, {"pid": "EX-0001", "t": "p", "cat": "meth", "kind": "para", "text": "動物條件：跟 EX-0003 比，這篇照度 200 lux、EX-0003 是 50 lux，比較時要注意（虛構範例筆記）。"}, {"pid": "EX-0001", "t": "h", "cat": "disc", "kind": "sec", "text": "整個討論只有兩段，作者沒有寫研究限制。我覺得「燈籠只是讓小鼠更快認出目標臂」這個解釋沒有被排除（虛構範例筆記，這是我的推論）。"}]};</script>
+<script>
+/* ---------- 書房新功能（B6）：新功能 ---------- */
+const EXTRA=window.LIBRARY_EXTRA||{};   // 只有示範站有：虛構的範例（預印本、校對的例子、範例筆記）
+const T=window.LIBRARY_TEXT||{};
+// PDF 原檔：用「開啟書房」打開時由小程式給（/pdf/檔名）；直接點兩下打開時，PDF 跟書房在同一個資料夾
+const pdfUrl=p=>{const n=(T[p.ident]||{}).pdf;return !n?"":((typeof SRV!=="undefined"&&SRV)?"/pdf/"+encodeURIComponent(n):encodeURIComponent(n))};
+// 示範站沒有 PDF，但按鈕照樣出現，按了說明實際使用時會怎樣
+const hasPdfBtn=p=>!!(T[p.ident]||{}).pdf||!!p.fictional;
+// 閱讀狀態、置頂（存檔方式見最下面的「書房新功能的存檔」）
+const RS={read:new Set(EXTRA.read||[]),pin:new Set(),filter:"all",open:{},tab:"ref",cite:false,citeFmt:"apa",hit:null,refSort:"count",refShared:false};
+const byIdent=id=>P.find(p=>p.ident===id);
+const isUnread=p=>!RS.read.has(p.ident), isPin=p=>RS.pin.has(p.ident);
+function rerender(){const y=window.scrollY;render();window.scrollTo(0,y)}
+function toast(msg,undo){
+  let t=document.getElementById("toast");
+  if(!t){t=document.createElement("div");t.id="toast";t.className="toast";document.body.appendChild(t)}
+  t.innerHTML=`<span>${esc(msg)}</span>${undo?`<button type="button" id="undo">復原</button>`:""}`;t.hidden=false;
+  toast.u=undo;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,4000);
+}
+
+/* 書架：篩選、置頂區、書脊上的未讀圓點 */
+const passes=p=>RS.filter==="unread"?isUnread(p):RS.filter==="pin"?isPin(p):true;
+const shelfList=()=>P.filter(p=>!isPin(p)&&passes(p)&&RS.filter!=="pin");
+function stFilterSeg(){
+  const nu=P.filter(isUnread).length, np=P.filter(isPin).length;
+  return `<span style="margin-left:8px">看</span><div class="seg">${[["all","全部 "+P.length],["unread","未讀 "+nu],["pin","置頂 "+np]].map(([k,n])=>`<button type="button" data-stf="${k}" aria-current="${RS.filter===k}">${n}</button>`).join("")}</div>`;
+}
+// 未讀＝新書還套著書腰、包著膜；讀過就拆掉。置頂＝書頂垂下一條紅色書籤帶。
+function bookBtn(p){
+  const un=isUnread(p), pin=isPin(p);
+  return `<button class="book${un?" fresh":""}" data-open="${p.id}" style="background:${p.color};height:${215+Math.min(p.exps.length,8)*4}px" title="${esc(p.title)}${un?"（未讀）":""}${pin?"（置頂）":""}">
+    <span class="band"></span><span class="t">${esc(spineName(p))}</span><span class="y">${p.year}</span>${un?`<span class="obi" aria-label="未讀">未讀</span>`:""}${pin?`<span class="ribbon-bm" aria-label="置頂"></span>`:""}</button>`;
+}
+function pinnedShelf(){
+  const ps=P.filter(p=>isPin(p)&&passes(p));
+  if(!ps.length) return RS.filter==="pin"?`<div class="empty" style="margin-bottom:26px">還沒有置頂的書。打開一本書，按上方的「📌 置頂」，它就會固定在書架最前面。</div>`:"";
+  return `<div class="shelf"><div class="shelf-head"><h2>📌 置頂</h2><span>${ps.length} 本</span></div>
+    <div class="shelf-body"><div class="books">${ps.map(bookBtn).join("")}</div></div><div class="plank"></div></div>`;
+}
+const shelfLegend=()=>`<div class="shelflegend"><span><i class="lo"></i>還套著書腰＝還沒讀</span><span>拆掉書腰＝讀過了</span><span><i class="lr"></i>書頂的紅書籤＝置頂</span><span>書脊上的名字可以在書頁裡改</span></div>`;
+const shelfEmpty=()=>RS.filter==="unread"&&!P.some(isUnread)?`<div class="empty" style="margin-bottom:26px">都讀過了。</div>`:"";
+
+/* 書頁上方：已讀／未讀、置頂、複製引用 */
+const VERS=Object.assign({},window.LIBRARY_VERS||{},EXTRA.vers||{});
+function paperTop(p){
+  RS.read.add(p.ident);
+  if(RS.hit&&RS.hit.id!==p.ident) RS.hit=null;
+  const pin=isPin(p);
+  return `<div class="stbar"><button class="back" data-back>← 回書架</button><span class="sp"></span>
+    <button class="sbtn" data-st-read="${p.ident}" type="button">${isUnread(p)?"標成已讀":"標成未讀"}</button>
+    <button class="sbtn" data-st-pin="${p.ident}" aria-pressed="${pin}" type="button">📌 ${pin?"已置頂":"置頂"}</button>
+    <span class="citewrap"><button class="sbtn" id="citebtn" type="button" aria-expanded="${RS.cite}">複製引用 ▾</button>${RS.cite?citeMenu(p):""}</span></div>
+   ${RS.hit?`<div class="hbanner"><div>從全文搜尋來的：<span class="mono" style="color:var(--accent)">p.${RS.hit.p}</span><br>${RS.hit.html}</div><button class="x" data-closehit type="button" aria-label="關閉">×</button></div>`:""}
+   ${VERS[p.ident]?(v=>`<div class="vbanner"><b>這篇有 2 個版本：</b>正式版（${esc(p.journal)} ${p.year}）和${v.kind}（${esc(v.where)} ${v.year}，<span class="mono">${v.id}</span>）。<b>兩版的數字可能不一樣，不要混用。</b>這本書頁上的內容都來自正式版。
+     <table class="vt"><tr><th>不一樣的地方</th><th>${v.kind}</th><th>正式版</th></tr>${v.diffs.map(d=>`<tr><td>${esc(d[0])}</td><td>${esc(d[1])}</td><td>${esc(d[2])}</td></tr>`).join("")}</table></div>`)(VERS[p.ident]):""}`;
+}
+function citeText(p,fmt){
+  const a=p.authors.map(x=>x[0]), [v,pg]=String(p.cite).split(":"), t=p.title;
+  if(fmt==="apa") return `${a.length>1?a.slice(0,-1).join(", ")+", & "+a.at(-1):a[0]} (${p.year}). ${t}. ${p.journal}, ${v}, ${(pg||"").replace("-","–")}.`;
+  if(fmt==="van") return `${a.join(", ")}. ${t}. ${p.journal}. ${p.year};${v}:${pg}.`;
+  return `@article{${String(p.ident).replace("-","")}_${p.year},\n  title   = {${t}},\n  author  = {${a.join(" and ")}},\n  journal = {${p.journal}},\n  year    = {${p.year}},\n  volume  = {${v}},\n  pages   = {${(pg||"").replace("-","--")}}${p.fictional?",\n  note    = {虛構示範資料}":""}\n}`;
+}
+function citeMenu(p){
+  return `<div class="menu" role="dialog" aria-label="複製引用"><div class="fmt">${[["apa","APA"],["van","溫哥華式"],["bib","BibTeX"]].map(([k,n])=>`<button class="chip" data-fmt="${k}" aria-pressed="${RS.citeFmt===k}" type="button">${n}</button>`).join("")}</div>
+    <pre id="citetext">${esc(citeText(p,RS.citeFmt))}</pre>
+    <div class="mf"><span class="hint">${p.fictional?"虛構資料，沒有 PubMed 連結。":"書目來自 PubMed。"}</span><button class="btn" id="docopy" type="button">複製</button></div></div>`;
+}
+async function copyText(text){
+  try{await navigator.clipboard.writeText(text);return true}catch(e){}
+  const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();
+  let ok=false;try{ok=document.execCommand("copy")}catch(e){} ta.remove();return ok;
+}
+
+/* 校對入口（目前只擺位置，點開是預覽，還不能畫） */
+const LEG={fig:[["num","圖號"],["title","圖標題"],["panel","小圖說明"],["other","其他說明"]],
+  ref:[["au","作者"],["yr","年份"],["ti","標題"],["jo","期刊"],["vp","卷・頁"]],
+  cite:[["ci","引用"],["st","統計寫法（不是引用）"]],hf:[["hf","頁首頁尾"]]};
+const REFEX=EXTRA.refex||{};
+const CITEODD=EXTRA.citeodd||{};
+const paint=parts=>parts.map(x=>Array.isArray(x)?`<span class="L-${x[1]}">${esc(x[0])}</span>`:esc(x)).join("");
+function capParts(cap){
+  const m=cap.match(/^(Figure \d+\.)\s*(.*)$/); if(!m) return [[cap,"other"]];
+  const rest=m[2], i=rest.search(/\([A-Z]\)/), head=i<0?rest:rest.slice(0,i), pan=i<0?"":rest.slice(i);
+  const out=[[m[1],"num"]," "]; if(head.trim()) out.push([head.trim(),"title"]," ");
+  pan.split(/(?=\([A-Z]\))/).filter(s=>s.trim()).forEach(s=>out.push([s.trim(),"panel"]," ")); return out;
+}
+const capOdd=c=>capParts(c[2]).filter(x=>Array.isArray(x)&&x[1]==="panel").length===1;
+const tr=p=>T[p.ident]||{refs:[],cites:{},sents:[],caps:[]};
+const figFlags=p=>tr(p).caps.filter(capOdd).length;
+const refFlags=p=>((REFEX[p.ident]||{}).odd||[]).length+(CITEODD[p.ident]?1:0);
+// 你按過「確定」的類別：⚑ 拿掉，改成「你確認過了」（可以取消確認）
+RS.conf=RS.conf||{};
+const confKey=k=>{const p=P.find(x=>x.id===view.id);return p?p.ident+":"+k:""};
+const isConf=k=>!!RS.conf[confKey(k)];
+function chkBtn(kind,n,has){
+  if(!has) return "";
+  const c=isConf(kind);
+  return `<span class="hxr">${c?`<span class="okcount">✓ 你確認過了</span>`:n?`<span class="flagcount">⚑ ${n} 個地方沒把握</span>`:`<span class="okcount">系統有把握</span>`}
+    <button class="go" data-edit="${kind}" aria-expanded="${!!RS.open[kind]}" type="button">${kind==="fig"?"圖說：":""}判讀依據・${c?"重新編輯":"編輯"}</button></span>`;
+}
+function pens(kind){return `<div class="pens">${LEG[kind].map(([k,n])=>`<button class="pen" type="button" disabled><i class="L-${k}"></i>${n}</button>`).join("")}
+  <button class="pen erase" type="button" disabled><i></i>橡皮擦</button>
+  <span class="tools"><button class="tbtn" type="button" disabled>↶ 上一步</button><button class="tbtn" type="button" disabled>全部改回</button></span></div>`}
+function shell(kind,tabs,inner,key){
+  const c=RS.conf[confKey(key)];
+  return `<div class="edit"><div class="ribbon">螢光筆還不能畫（之後會做）。如果我的判讀沒錯，直接按「確定」，⚑ 就會拿掉。</div>${tabs||""}<div class="ebody">${pens(kind)}${inner}
+   ${c?`<div class="info" style="border-left-color:var(--accent);background:var(--accent-soft)">✓ 你在 ${c} 確認過這個類別${key==="ref"?"（參考文獻格式、內文引用、頁首頁尾三個分頁一起）":""}。要反悔可以按「取消確認」。</div>`:""}
+   <div class="efoot"><span class="hint">${key==="ref"?"三個分頁看完再按確定，確定的是整個類別。":"可以一直改，改到滿意再按確定；確定之後也能再打開來改。"}</span><button class="btn g" data-edit="${key}" type="button">先收起來</button>${c?`<button class="btn g" data-unconf="${key}" type="button">取消確認</button>`:`<button class="btn" data-conf="${key}" type="button">確定</button>`}</div></div></div>`;
+}
+function editFig(p){
+  const cs=tr(p).caps; if(!cs.length) return "";
+  const c=cs[0], odd=cs.slice(1).filter(capOdd);
+  return shell("fig","",`<div class="exlbl">同一篇的圖說格式固定，只給你看一個例子（顏色＝我的判讀）：Fig. ${c[0]}，p.${c[1]}</div><div class="cap">${paint(capParts(c[2]))}</div>
+    <div class="after">按確定後，照這個格式套用到其他 ${cs.length-1} 張圖。${odd.length?"<b>套完還對不上的：</b>":"其他圖都對得上。"}
+    ${odd.map(o=>`<div class="item"><div class="cap">${paint(capParts(o[2]))}<span class="flag">⚑</span></div><div class="info">⚑ Fig. ${o[0]} 只有 (A)，沒有 (B)。是只有一個小圖，還是 (B) 沒抓到？</div></div>`).join("")}</div>`,"fig");
+}
+function editRef(p){
+  const ex=REFEX[p.ident]||{}, t=RS.tab, d=tr(p);
+  const tabs=`<div class="etabs">${[["ref","參考文獻格式"],["cite","內文引用"],["hf","頁首頁尾"]].map(([k,n])=>`<button class="etab" data-tab="${k}" aria-selected="${t===k}" type="button">${n}</button>`).join("")}</div>`;
+  let inner;
+  if(t==="ref") inner=`<div class="exlbl">同一篇的參考文獻格式固定，只給你看一個例子：第 1 條</div><div class="cap">${paint(ex.ex||[(d.refs[0]||[])[1]||""])}</div>
+     <div class="after">按確定後，照這個格式套用到其他 ${Math.max(0,d.refs.length-1)} 條。${(ex.odd||[]).length?"<b>套完還對不上的：</b>":"其他條都對得上。"}
+     ${(ex.odd||[]).map(o=>`<div class="item"><div class="cap"><span class="hint">第 ${o.n} 條　</span>${paint(o.parts)}<span class="flag">⚑</span></div><div class="info">⚑ ${esc(o.why)}</div></div>`).join("")}</div>`;
+  else if(t==="cite"){
+    const re={bracket:/\[[\d,\s\-–]+\]/g,paren:/\((?:\d+[,\s\-–]*)+\)/g,super:/(?<=[a-z])\d+(?:[,\-–]\d+)*\b/g,authoryear:/\([^()]*\d{4}[^()]*\)/g}[d.style];
+    const s=re&&d.sents.find(x=>x[1].match(re)&&x[1].length>40);
+    inner=`<div class="exlbl">這篇的內文引用寫法只給你看一個例子${s?"：p."+s[0]:""}</div><div class="cap">${s?esc(s[1]).replace(re,m=>`<span class="L-ci">${m}</span>`):"（這篇沒有找到內文引用）"}${CITEODD[p.ident]?`<span class="flag">⚑</span>`:""}</div>
+      ${CITEODD[p.ident]?`<div class="info">⚑ ${esc(CITEODD[p.ident])}</div>`:""}
+      <div class="after">按確定後，照這個寫法認全文的引用。像 <span class="L-st">F(2,30)</span> 這種統計寫法不算引用，畫錯了可以用「統計寫法」那支筆改。</div>`;
+  } else inner=`<div class="exlbl">頁首頁尾（每頁都會印的期刊名、頁碼）</div><div class="cap hint">這篇沒有找到混進內文或參考文獻的頁首頁尾。看到的話，用「頁首頁尾」那支筆畫起來，我會把同樣長相的整段拿掉。</div>`;
+  return shell(t,tabs,inner,"ref");
+}
+
+/* 參考文獻攤開：本篇引用幾次、你其他篇各引用幾次 */
+function refList(p){
+  const d=tr(p); if(!d.refs.length) return "";
+  const odd=(REFEX[p.ident]||{}).odd||[];
+  let rows=d.refs.map(([n,t,k,pg])=>({n,t,k,pg,c:d.cites[k]||[],also:P.filter(x=>x.id!==p.id&&tr(x).cites[k]).map(x=>({x,c:tr(x).cites[k].length}))}));
+  if(RS.refShared) rows=rows.filter(r=>r.also.length);
+  if(RS.refSort==="count") rows.sort((a,b)=>b.c.length-a.c.length||a.n-b.n);
+  const max=Math.max(0,...d.refs.map(r=>(d.cites[r[2]]||[]).length));
+  return `<div class="reftools"><span class="hint">排序</span>
+     <button class="chip" data-rs="count" aria-pressed="${RS.refSort==="count"}" type="button">本篇引用最多的在前</button>
+     <button class="chip" data-rs="order" aria-pressed="${RS.refSort==="order"}" type="button">原文順序</button>
+     <span style="width:8px"></span><button class="chip" data-rshared aria-pressed="${RS.refShared}" type="button">只看你其他篇也引用的</button></div>
+   <div class="rl">${rows.map(r=>{const lib=byIdent(r.k), o=odd.find(x=>x.n===r.n);
+     return `<div class="ref"><span class="n">${r.n}</span><div>${esc(r.t)}${o&&!isConf("ref")?`<button class="flag" data-edit="ref" type="button" title="系統覺得這裡怪">⚑</button>`:""}${src(p.id,r.pg,"參考文獻第 "+r.n+" 條")}</div>
+      <div class="meta">${r.c.length?`<button class="c1 cbtn${r.c.length===max&&max>1?" hi":""}" data-cites="${p.id}|${esc(r.k)}|${r.n}" type="button" title="看是哪幾句引用了它">本篇引用 ${r.c.length} 次 ›</button>`:`<span class="c1">本篇引用 0 次</span>`}${r.c.length?`<span class="hint">（${[...new Set(r.c)].map(x=>"p."+x).join("、")}）</span>`:""}
+      ${r.also.length?`<span class="also">你的其他篇也引用：${r.also.map(a=>`<button class="lk" data-cites="${a.x.id}|${esc(r.k)}|" type="button" title="看 ${esc(a.x.ident)} 是哪幾句引用了它">${esc(a.x.ident)}</button> <button class="lk cnum" data-cites="${a.x.id}|${esc(r.k)}|" type="button" title="看 ${esc(a.x.ident)} 是哪幾句引用了它">${a.c} 次</button>`).join("　")}</span>`:""}
+      ${lib?`<span style="color:var(--accent)">在你的書庫 → <button class="lk" data-open="${lib.id}" type="button">打開這本</button></span>`:""}</div></div>`}).join("")||`<p class="hint">沒有符合的文獻。</p>`}</div>`;
+}
+
+/* 全文搜尋（搜尋範圍選「全文」） */
+function renderFull(q0){
+  const q=q0.toLowerCase(), H=[];
+  P.forEach(p=>{const d=tr(p);
+    d.sents.forEach(([pg,s])=>{if(s.toLowerCase().includes(q))H.push({p,pg,s,kd:""})});
+    d.caps.forEach(([n,pg,s])=>{if(s.toLowerCase().includes(q))H.push({p,pg,s,kd:"圖說"})});
+    d.refs.forEach(([n,s,k,pg])=>{if(s.toLowerCase().includes(q))H.push({p,pg,s,kd:"參考文獻"})});});
+  RS.hits=H;
+  const hl=s=>{const i=s.toLowerCase().indexOf(q);return i<0?esc(s):esc(s.slice(0,i))+"<mark>"+esc(s.slice(i,i+q.length))+"</mark>"+esc(s.slice(i+q.length))};
+  const G=P.map(p=>({p,h:H.filter(x=>x.p===p)})).filter(g=>g.h.length);
+  app.innerHTML=`<button class="back" data-back>← 回書架</button>
+  <div class="rh"><span class="hint">在書庫的 ${P.length} 篇論文全文裡搜尋</span><h1>「${esc(q0)}」${H.length?`：${G.length} 本書、${H.length} 句`:"：沒有找到"}</h1></div>
+  ${!H.length?`<div class="empty">全文裡都沒有出現這幾個字。試試少打幾個字，或換個說法。</div>`:`<p class="hint" style="margin:0">點一句就打開那本書，上方會顯示你搜到的那句。</p>`}
+  ${G.map(g=>`<div class="grp"><div class="gh"><b>${esc(g.p.zh)}</b> <span class="hint">${esc(g.p.journal)} ${g.p.year} · <span class="mono">${esc(g.p.ident)}</span></span></div>
+    ${g.h.map(x=>`<button class="hitrow" data-hit="${H.indexOf(x)}" type="button"><span class="pg">p.${x.pg}</span>${x.kd?`<span class="kd">${x.kd}</span>`:""}${hl(x.s)}</button>`).join("")}</div>`).join("")}`;
+  RS.hl=hl;
+}
+
+/* 新功能的點按（原本的點按照舊） */
+document.addEventListener("click",async e=>{
+  const t=e.target;
+  if(t.id==="undo"){toast.u&&toast.u();document.getElementById("toast").hidden=true;return rerender()}
+  const f=t.closest("[data-stf]"); if(f){RS.filter=f.dataset.stf;return rerender()}
+  const r=t.closest("[data-st-read]");
+  if(r){const id=r.dataset.stRead, was=RS.read.has(id); was?RS.read.delete(id):RS.read.add(id);
+    // 書頁打開時會自動標已讀，所以「標成未讀」之後要留在原畫面、不重畫書頁
+    if(was){r.textContent="標成已讀";toast("標成未讀了，回書架會看到圓點",()=>RS.read.add(id))}
+    else{rerender();toast("標成已讀",()=>RS.read.delete(id))}
+    return}
+  const pn=t.closest("[data-st-pin]");
+  if(pn){const id=pn.dataset.stPin, was=RS.pin.has(id); was?RS.pin.delete(id):RS.pin.add(id);
+    const wasUnread=!RS.read.has(id); rerender(); if(wasUnread)RS.read.delete(id);
+    toast(was?"取消置頂":"已置頂，會固定在書架最前面",()=>{was?RS.pin.add(id):RS.pin.delete(id)});return}
+  const hit=t.closest("[data-hit]");
+  if(hit){const x=RS.hits[+hit.dataset.hit];RS.hit={id:x.p.ident,p:x.pg,html:RS.hl(x.s)};view={t:"paper",id:x.p.id,by:view.by};return render()}
+  if(t.closest("[data-closehit]")){RS.hit=null;return rerender()}
+  const ed=t.closest("[data-edit]");
+  if(ed){const k=ed.dataset.edit;RS.open[k]=!RS.open[k];rerender();if(RS.open[k]){const el=document.querySelector(`[data-sec="${k}"]`);el&&el.scrollIntoView({block:"start",behavior:"smooth"})}return}
+  const tb=t.closest("[data-tab]"); if(tb){RS.tab=tb.dataset.tab;return rerender()}
+  const rs=t.closest("[data-rs]"); if(rs){RS.refSort=rs.dataset.rs;return rerender()}
+  if(t.closest("[data-rshared]")){RS.refShared=!RS.refShared;return rerender()}
+  if(t.id==="citebtn"){RS.cite=!RS.cite;return rerender()}
+  const fm=t.closest("[data-fmt]"); if(fm){RS.citeFmt=fm.dataset.fmt;return rerender()}
+  if(t.id==="docopy"){const p=P.find(x=>x.id===view.id);const ok=await copyText(citeText(p,RS.citeFmt));RS.cite=false;rerender();toast(ok?"已複製，可以直接貼上":"這個瀏覽器不讓網頁複製，請手動選取文字複製");return}
+  if(RS.cite&&!t.closest(".menu")){RS.cite=false;if(!t.closest("[data-open],[data-back],[data-src],[data-fig]"))rerender()}
+  // 換到別的畫面時，把展開的校對預覽收起來
+  if(t.closest("[data-open],[data-back]")){RS.open={};RS.tab="ref"}
+});
+</script>
+<!-- ===== 書房新功能（B6）（第二輪加的）：書脊名稱、原文入口、讀原文寫筆記、筆記整理 ===== -->
+<style>
+/* 書頁：原文入口 */
+.orig{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:14px}
+.orig .olbl{font-size:14px;color:var(--muted);width:4.6em}
+.obtn{display:inline-flex;flex-direction:column;align-items:flex-start;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 14px;font-size:14px;color:var(--ink);text-decoration:none;line-height:1.35}
+.obtn small{font-size:11.5px;color:var(--muted)}
+.obtn.main{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+.obtn.main small{color:var(--accent);font-weight:400}
+.obtn:hover{border-color:var(--accent)}
+.obtn.dis{opacity:.55;cursor:not-allowed}
+#spin{border:1px solid var(--line);border-radius:6px;padding:3px 8px;width:9em;background:var(--surface-2)}
+/* 讀原文 */
+.rtl{font-size:14px;color:var(--muted)}
+.rhelp{font-size:13px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:14px}
+.reader{display:grid;grid-template-columns:230px minmax(0,1fr) 250px;gap:16px;position:relative;align-items:start}
+.lcol,.rcol{position:relative;min-height:10px}
+.doc{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 26px 30px 40px;font-size:15.5px;line-height:1.9}
+.pgmark{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:16px 0 4px;font-family:var(--f-mono)}
+.pgmark::before,.pgmark::after{content:"";flex:1;border-top:1px dashed var(--line)}
+.rb{position:relative}
+.rhd{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:14px 0 4px}
+.rhd h2{font-size:19px}.rhd.sub h3{font-size:15.5px;font-family:var(--f-body);font-weight:600}
+.addn{opacity:0;border:1px dashed var(--line);background:none;border-radius:6px;font-size:12px;color:var(--muted);padding:0 8px}
+.rb:hover .addn,.addn:focus{opacity:1}
+.addp{position:absolute;left:-30px;top:6px;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:14px;line-height:1;padding:0;opacity:0}
+.rp:hover .addp,.addp:focus{opacity:1}
+.ptxt{margin:0 0 10px}
+.obar{position:absolute;left:-14px;top:3px;bottom:3px;width:5px;border:0;border-radius:3px;background:#e8892b;padding:0;cursor:pointer}
+.rhd .obar{top:8px;bottom:8px}
+.obar:hover{width:7px;left:-15px}
+.ul{border-bottom:3px solid #f2c200;background:rgba(255,224,102,.22);cursor:pointer}
+.ul:hover{background:rgba(255,224,102,.5)}
+@keyframes flash{0%,40%{background:var(--gap-soft)}100%{background:transparent}}
+.flash{animation:flash 2s ease-out}
+.ncard{position:absolute;left:0;right:0;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.1);padding:10px 12px;font-size:13.5px;z-index:4}
+.ncard.s{border-top:4px solid #f2c200}.ncard.l{border-top:4px solid #e8892b}
+.ncard .nh{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);margin-bottom:6px}
+.ncard .nh b{color:var(--ink);font-size:13px}
+.ncard .x{margin-left:auto;border:0;background:none;font-size:18px;line-height:1;color:var(--muted);padding:0 2px}
+.ncard .qt{font-size:12.5px;color:var(--muted);border-left:2px solid var(--line);padding-left:8px;margin-bottom:8px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ncard .one{padding:6px 0;border-top:1px solid var(--line)}
+.ncard .one:first-of-type{border-top:0}
+.ncard .acts{display:flex;gap:10px;margin-top:3px}
+.ncard textarea{width:100%;min-height:90px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface-2);font-size:13.5px;resize:vertical}
+.ncard .eb{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+#selbtn{position:fixed;z-index:25;border:0;background:var(--ink);color:#fff;border-radius:7px;padding:5px 12px;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+@media (max-width:1000px){.reader{grid-template-columns:1fr}.lcol,.rcol{position:static}.ncard{position:fixed;left:12px;right:12px;bottom:12px;top:auto!important;max-height:50vh;overflow:auto}}
+/* 筆記整理（依章節，可折疊） */
+.ns-list{display:grid;gap:8px}
+.ns{border-radius:8px;border-left:4px solid var(--c);background:var(--surface)}
+.ns-h{display:flex;align-items:center;gap:10px;width:100%;border:0;background:var(--bg-c);border-radius:0 8px 8px 0;padding:10px 14px;font-weight:600;font-size:14.5px;color:var(--ink);text-align:left}
+.ns.open .ns-h{border-radius:0 8px 0 0;outline:2px solid var(--c);outline-offset:-2px}
+.ns-h .cnt2{margin-left:auto;font-weight:400;font-size:13px;color:var(--muted)}
+.ns-h .chev{font-weight:400;color:var(--muted);transition:transform .15s}
+.ns.open .chev{transform:rotate(180deg)}
+.ns.nil .ns-h{opacity:.5;cursor:default}
+.ns-b{border:1px solid var(--line);border-top:0;border-radius:0 0 8px 0;padding:4px 14px 10px}
+.nrow{padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.nrow:first-child{border-top:0}
+.nrow .nk{font-size:11.5px;color:var(--muted);margin-right:6px}
+.nrow .nk b{font-weight:500;padding:0 6px;border-radius:3px;background:var(--surface-2);border:1px solid var(--line)}
+.nrow .nq{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:2px 0}
+.nrow .nt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.nrow.mine .nt{color:var(--mine)}
+.nall{margin-top:8px}
+.md-list .nrow .nt{display:block}
+</style>
+<script>
+/* ---------- 書脊名稱（使用者可以自己取） ---------- */
+const SPN={};
+const SPA={};   // 系統第一次給的書脊名稱：給了就固定（存進存檔），之後不會自己變
+const spineDefault=p=>SPA[p.ident]||spineCands(p)[0]||String(p.ident||"");
+const spineName=p=>SPN[p.ident]||spineDefault(p);
+function spineRow(p){
+  if(RS.spEdit===p.ident) return `<dt>書脊名稱</dt><dd><input id="spin" maxlength="24" value="${esc(spineName(p))}" aria-label="書脊名稱">
+    <button class="btn" data-spsave type="button">存</button> <button class="btn g" data-spcancel type="button">取消</button>
+    ${SPN[p.ident]?` <button class="lk" data-spreset type="button">改回預設（${esc(spineDefault(p))}）</button>`:""}
+    <div class="hint">最多 24 個字（英文或中文都可以），會直排在書架的書脊上。取你自己一眼認得出的名字就好。</div></dd>`;
+  return `<dt>書脊名稱</dt><dd><b>${esc(spineName(p))}</b> <span class="hint">${SPN[p.ident]?"你取的":"系統先取的，可以改"}</span> <button class="lk" data-spedit type="button">✎ 改名</button></dd>`;
+}
+
+/* ---------- 書頁：原文入口（放在書目和摘要之間） ---------- */
+function origRow(p){
+  const has=!!(tr(p).doc||[]).length;
+  return `<div class="orig"><span class="olbl">原文</span>
+    ${has?`<button class="obtn main" data-reader="${p.id}" type="button">📖 在書房裡讀原文<small>可以畫線、寫句子／段落／整章筆記</small></button>`:""}
+    ${!tr(p).pdf&&p.fictional?`<button class="obtn" data-pdfpg="1" type="button">📄 開啟 PDF 原檔<small>示範站沒有附 PDF，按了看說明</small></button>`
+      :`<a class="obtn" href="${esc(pdfUrl(p))}" target="_blank" rel="noopener">📄 開啟 PDF 原檔<small>${esc(tr(p).pdfName||"")}</small></a>`}</div>`;
+}
+function citedByLine(p){
+  const by=P.filter(x=>x.id!==p.id&&tr(x).cites[p.ident]).map(x=>({x,n:tr(x).cites[p.ident].length}));
+  return by.length?`<p style="font-size:14px;margin:0 0 10px">你的其他篇引用這本：${by.map(b=>`<button class="lk" data-open="${b.x.id}" type="button">${esc(spineName(b.x))}</button> ${b.n} 次`).join("　")}</p>`:"";
+}
+
+/* ---------- 讀原文上的筆記（存檔方式見最下面的「書房新功能的存檔」） ---------- */
+const RN=[]; let rnSeq=1;
+const KIND={sent:"句子筆記",para:"段落筆記",sec:"整章筆記"};
+const docOf=p=>tr(p).doc||[];
+function addNote(o){const p=byIdent(o.pid),b=docOf(p)[o.blk];const n=Object.assign({id:rnSeq++,cat:b[3],page:b[2]},o);RN.push(n);return n}
+window.addEventListener("DOMContentLoaded",function seed(){
+  if(typeof b6Seeded!=="undefined"&&b6Seeded) return;   // 範例筆記只放一次（存檔裡記著放過了）
+  if(typeof b6Seeded!=="undefined") b6Seeded=true;
+  // 示範站的範例筆記（EXTRA.seedNotes）；你自己的書房沒有這些
+  (EXTRA.seedNotes||[]).forEach(s=>{const p=byIdent(s.pid); if(!p) return; const d=docOf(p);
+    const blk=d.findIndex(b=>b[0]===s.t&&(!s.cat||b[3]===s.cat)&&(!s.has||b[1].includes(s.has)));
+    if(blk<0) return;
+    if(s.kind==="sent"){const i=d[blk][1].indexOf(s.quote); if(i>=0) addNote({pid:p.ident,blk,kind:"sent",s:i,e:i+s.quote.length,quote:s.quote,text:s.text}); return}
+    addNote({pid:p.ident,blk,kind:s.kind,quote:s.kind==="sec"?d[blk][1]:d[blk][1].slice(0,80),text:s.text});
+  });
+});
+
+function markSent(text,ns){
+  if(!ns.length) return esc(text);
+  const cut=new Set([0,text.length]); ns.forEach(n=>{cut.add(n.s);cut.add(n.e)});
+  const pts=[...cut].sort((a,b)=>a-b); let h="";
+  for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],cov=ns.filter(n=>n.s<=a&&n.e>=b);
+    h+=cov.length?`<span class="ul" data-sn="${cov.map(n=>n.id).join(",")}" title="點一下看筆記">${esc(text.slice(a,b))}</span>`:esc(text.slice(a,b))}
+  return h;
+}
+function renderRead(id){
+  const p=P.find(x=>x.id===id), d=docOf(p); let pg=0, h="";
+  d.forEach((b,i)=>{
+    if(b[2]!==pg){pg=b[2];h+=`<div class="pgmark" id="pg-${pg}">第 ${pg} 頁${hasPdfBtn(p)?`<button class="lk pdfb" data-pdfpg="${pg}" type="button">看這頁 PDF 原樣</button>`:""}</div>`}
+    if(b[0]==="n"){h+=`<div class="rb rn" data-blk="${i}"><span class="nl">頁面註腳</span>${esc(b[1])}</div>`;return}
+    if(b[0]==="t"){h+=tableBlock(p,b,i);return}
+    const ns=RN.filter(n=>n.pid===p.ident&&n.blk===i);
+    if(b[0]==="h"||b[0]==="s"){
+      const tag=b[0]==="h"?"h2":"h3";
+      h+=`<div class="rb rhd${b[0]==="s"?" sub":""}" data-blk="${i}">${ns.some(n=>n.kind==="sec")?`<button class="obar" data-shown="${i}" type="button" title="看這${b[0]==="h"?"章":"節"}的筆記" aria-label="看筆記"></button>`:""}<${tag}>${esc(b[1])}</${tag}><button class="addn" data-addsec="${i}" type="button">＋ ${b[0]==="h"?"整章":"這一節"}筆記</button></div>`;
+    }else{
+      h+=`<div class="rb rp" data-blk="${i}">${ns.some(n=>n.kind==="para")?`<button class="obar" data-shown="${i}" type="button" title="看這段的筆記" aria-label="看筆記"></button>`:""}<button class="addp" data-addpara="${i}" type="button" title="對這一段寫筆記" aria-label="對這一段寫筆記">＋</button><p class="ptxt" data-p="${i}">${figLinks(p,markSent(b[1],ns.filter(n=>n.kind==="sent")))}</p>${capBtn(p,b)}</div>`;
+    }
+  });
+  h+=readerRefs(p);
+  app.innerHTML=`<div class="stbar"><button class="back" data-open="${p.id}" type="button">← 回書頁</button><span class="rtl">${esc(spineName(p))}｜${esc(p.zh)}</span></div>
+   <div class="rhelp">寫筆記的三種方式：<b>句子</b>——用滑鼠選一句話，按「寫筆記」，那句會加黃色底線，筆記在右邊；<b>段落</b>——滑到段落上，按左邊的「＋」；<b>整章或一節</b>（例如整個 Methods）——按標題旁的「＋ 整章筆記」。段落和整章的筆記在左邊，原文左側會出現橘色直線。點底線或橘線就能再看到筆記。${p.fictional?"（示範站：筆記只存在你這個瀏覽器裡。）":""}</div>
+   <div class="reader"><div class="lcol" id="lcol"></div><article class="doc" id="doc">${h}</article><div class="rcol" id="rcol"></div></div>`;
+}
+function afterRead(){
+  let el=null;
+  if(view.blk!=null) el=document.querySelector(`[data-blk="${view.blk}"]`);
+  else if(view.pg) el=document.getElementById("pg-"+view.pg);
+  if(el){el.scrollIntoView({block:"center"});if(view.blk!=null)el.classList.add("flash");view.blk=null;view.pg=null}
+  drawCard();
+}
+function drawCard(){
+  const L=$("#lcol"),R=$("#rcol"); if(!L) return; L.innerHTML="";R.innerHTML="";
+  const c=RS.ed||RS.card; if(!c) return;
+  const el=document.querySelector(`[data-blk="${c.blk}"]`); if(!el) return;
+  const p=P.find(x=>x.id===view.id), b=docOf(p)[c.blk], right=c.kind==="sent";
+  let h;
+  if(RS.ed){
+    const q=c.kind==="sent"?c.quote:c.kind==="sec"?b[1]:b[1].slice(0,120)+(b[1].length>120?"…":"");
+    h=`<div class="ncard ${right?"s":"l"}"><div class="nh"><b>${c.editId?"改":"寫"}${KIND[c.kind]}</b>· p.${b[2]}<button class="x" data-edcancel type="button" aria-label="取消">×</button></div>
+      <div class="qt">${esc(q)}</div>
+      <textarea id="edt" placeholder="寫下你的想法…">${esc(c.text||"")}</textarea>
+      <div class="eb"><button class="btn g" data-edcancel type="button">取消</button><button class="btn" data-edsave type="button">存</button></div></div>`;
+  }else{
+    let ns=RN.filter(n=>n.pid===p.ident&&n.blk===c.blk&&n.kind===c.kind);
+    if(c.ids) ns=ns.filter(n=>c.ids.includes(n.id));
+    if(!ns.length){RS.card=null;return}
+    h=`<div class="ncard ${right?"s":"l"}"><div class="nh"><b>${KIND[c.kind]}</b>· p.${b[2]}${c.kind==="sec"?" · "+esc(b[1]):""}<button class="x" data-cardx type="button" aria-label="關閉">×</button></div>
+      ${ns.map(n=>`<div class="one">${n.kind==="sent"?`<div class="qt">${esc(n.quote)}</div>`:""}<div>${esc(n.text)}</div>
+        <div class="acts"><button class="lk" data-nedit="${n.id}" type="button">改</button><button class="lk" data-ndel="${n.id}" type="button">刪除</button></div></div>`).join("")}</div>`;
+  }
+  (right?R:L).innerHTML=h;
+  const card=(right?R:L).firstElementChild; card.style.top=el.offsetTop+"px";
+  if(RS.ed){const t=$("#edt");t&&t.focus()}
+}
+
+/* ---------- 書頁：筆記整理（依章節，可折疊；放在原本「討論」的位置） ---------- */
+const CATS=[["abs","摘要","#4d6a85","#e8edf1"],["intro","前言","#4a7090","#c9d9e2"],["meth","方法","#5b8a7b","#d3e3df"],["res","結果","#7a8a63","#d6dbd0"],
+  ["disc","討論","#a0835a","#ece3d3"],["fig","圖說","#7a5d8f","#e9e1ee"],["other","其他章節","#8d8d86","#efefec"],["quick","整篇速記（右側「我的筆記」）","var(--mine)","var(--mine-soft)"]];
+RS.cat=RS.cat||{};
+function catNotes(p,k){
+  if(k==="quick") return (notes[p.id]||[]).map((n,i)=>({quick:true,k:n.k,text:n.t,page:n.p}));
+  return RN.filter(n=>n.pid===p.ident&&n.cat===k);
+}
+function noteRow(p,n){
+  if(n.quick) return `<div class="nrow${n.k==="我的推論"?" mine":""}"><div class="nk"><b>${esc(n.k)}</b>${n.page?" p."+esc(n.page):""}</div><div class="nt">${esc(n.text)}</div></div>`;
+  const b=docOf(p)[n.blk];
+  return `<div class="nrow"><div class="nk"><b>${KIND[n.kind]}</b> p.${n.page}${n.kind==="sec"?" · "+esc(b[1]):""}　<button class="lk" data-goto="${p.id}:${n.id}" type="button">到原文看 →</button></div>
+    ${n.kind!=="sec"?`<div class="nq">「${esc(n.quote||b[1])}」</div>`:""}<div class="nt">${esc(n.text)}</div></div>`;
+}
+function noteSummary(p){
+  const total=CATS.reduce((s,[k])=>s+catNotes(p,k).length,0);
+  return `<section class="blk" data-nav="notes"><h2 class="hx">筆記整理<span class="hxr">${(docOf(p)).length?`<button class="go" data-reader="${p.id}" type="button">📖 讀原文寫筆記</button>`:""}</span></h2>
+    <p class="hint" style="margin:0 0 10px">${total?"依章節整理你在原文上寫的筆記。點類別展開；每條最多顯示三行。":"還沒有筆記。按「讀原文寫筆記」，在原文上選一句話或一段就能寫。"}</p>
+    <div class="ns-list">${CATS.map(([k,n,c,bg])=>{const ns=catNotes(p,k),open=RS.cat[k]&&ns.length;
+      return `<div class="ns${open?" open":""}${ns.length?"":" nil"}" style="--c:${c};--bg-c:${bg}">
+        <button class="ns-h" ${ns.length?`data-cat="${k}" aria-expanded="${!!open}"`:"disabled"} type="button">${n}<span class="cnt2">${ns.length} 條</span><span class="chev">⌄</span></button>
+        ${open?`<div class="ns-b">${ns.slice(0,3).map(x=>noteRow(p,x)).join("")}
+          ${ns.length>3?`<button class="lk nall" data-allcat="${k}" type="button">顯示全部 ${ns.length} 條</button>`:""}</div>`:""}</div>`}).join("")}</div></section>`;
+}
+
+/* ---------- 點按 ---------- */
+let SEL=null;
+function selBtnHide(){const b=$("#selbtn");if(b)b.remove();SEL=null}
+document.addEventListener("mouseup",e=>{
+  if(view.t!=="read"||e.target.closest(".ncard,#selbtn")) return;
+  setTimeout(()=>{
+    const s=getSelection(); if(!s||s.isCollapsed){selBtnHide();return}
+    const r=s.getRangeAt(0), pa=r.startContainer.parentElement&&r.startContainer.parentElement.closest(".ptxt"), pb=r.endContainer.parentElement&&r.endContainer.parentElement.closest(".ptxt");
+    if(!pa||pa!==pb){selBtnHide();return}
+    const off=(node,o)=>{const x=document.createRange();x.selectNodeContents(pa);x.setEnd(node,o);return x.toString().length};
+    const blk=+pa.dataset.p, text=docOf(P.find(x=>x.id===view.id))[blk][1];
+    let a=off(r.startContainer,r.startOffset), z=off(r.endContainer,r.endOffset);
+    while(a<z&&/\s/.test(text[a]))a++; while(z>a&&/\s/.test(text[z-1]))z--;
+    if(z-a<2){selBtnHide();return}
+    SEL={blk,s:a,e:z,quote:text.slice(a,z)};
+    const rc=r.getBoundingClientRect(); let b=$("#selbtn");
+    if(!b){b=document.createElement("button");b.id="selbtn";b.type="button";b.textContent="✎ 對這句寫筆記";document.body.appendChild(b)}
+    b.style.left=Math.min(innerWidth-150,Math.max(8,rc.left+rc.width/2-60))+"px";b.style.top=Math.max(8,rc.top-40)+"px";
+  },0);
+});
+window.addEventListener("scroll",()=>{if($("#selbtn"))selBtnHide()},{passive:true});
+document.addEventListener("click",e=>{
+  const t=e.target;
+  if(t.id==="selbtn"&&SEL){RS.card=null;RS.ed=Object.assign({kind:"sent"},SEL);getSelection().removeAllRanges();selBtnHide();return rerender()}
+  const rd=t.closest("[data-reader]"); if(rd){RS.card=null;RS.ed=null;view={t:"read",id:rd.dataset.reader,by:view.by};return render()}
+  const rp=t.closest("[data-readpg]"); if(rp){const [id,pg]=rp.dataset.readpg.split(":");$("#ov").hidden=true;RS.card=null;RS.ed=null;view={t:"read",id,pg:+pg,by:view.by};return render()}
+  // 書脊名稱
+  if(t.closest("[data-spedit]")){RS.spEdit=P.find(x=>x.id===view.id).ident;rerender();const i=$("#spin");i&&i.select();return}
+  if(t.closest("[data-spcancel]")){RS.spEdit=null;return rerender()}
+  if(t.closest("[data-spsave]")||t.closest("[data-spreset]")){const id=RS.spEdit,old=SPN[id],v=t.closest("[data-spreset]")?"":$("#spin").value.trim().slice(0,24);
+    const me=byIdent(id),name=v||spineDefault(me),dup=P.find(x=>x.ident!==id&&spineName(x).toLowerCase()===name.toLowerCase());
+    if(dup){$("#md").innerHTML=`<h2>書脊名稱重複</h2><div class="box">書架上已經有一本書的書脊叫「${esc(spineName(dup))}」：<br>${esc(dup.title)}（${esc(dup.year)}）</div>
+      <p style="font-size:14px">同一個書架上的書脊不能同名，不然找書時會分不清。請換一個名字（剛剛打的字還在輸入框裡）。</p>
+      <div class="actions"><button class="btn" data-close type="button">知道了，回去改</button></div>`;$("#ov").hidden=false;return}
+    if(v)SPN[id]=v;else delete SPN[id];RS.spEdit=null;rerender();toast(v?`書脊改成「${v}」`:"書脊改回系統預設",()=>{old?SPN[id]=old:delete SPN[id]});return}
+  // 寫筆記
+  const as=t.closest("[data-addsec]"); if(as){RS.card=null;RS.ed={kind:"sec",blk:+as.dataset.addsec};return rerender()}
+  const ap=t.closest("[data-addpara]"); if(ap){RS.card=null;RS.ed={kind:"para",blk:+ap.dataset.addpara};return rerender()}
+  if(t.closest("[data-edcancel]")){RS.ed=null;return rerender()}
+  if(t.closest("[data-edsave]")){const v=$("#edt").value.trim(); if(!v){$("#edt").focus();return}
+    const p=P.find(x=>x.id===view.id), c=RS.ed;
+    if(c.editId){const n=RN.find(x=>x.id===c.editId),old=n.text;n.text=v;RS.ed=null;RS.card={kind:n.kind,blk:n.blk};rerender();toast("筆記改好了",()=>{n.text=old});return}
+    const n=addNote({pid:p.ident,blk:c.blk,kind:c.kind,s:c.s,e:c.e,quote:c.kind==="sent"?c.quote:docOf(p)[c.blk][1].slice(0,80),text:v});
+    RS.ed=null;RS.card={kind:n.kind,blk:n.blk};rerender();toast("筆記存好了",()=>{RN.splice(RN.indexOf(n),1);RS.card=null});return}
+  // 看筆記
+  const ul=t.closest(".ul"); if(ul&&getSelection().isCollapsed){RS.ed=null;RS.card={kind:"sent",blk:+ul.closest("[data-blk]").dataset.blk,ids:ul.dataset.sn.split(",").map(Number)};return rerender()}
+  const sh=t.closest("[data-shown]"); if(sh){const i=+sh.dataset.shown,rb=sh.closest(".rb");RS.ed=null;RS.card={kind:rb.classList.contains("rhd")?"sec":"para",blk:i};return rerender()}
+  if(t.closest("[data-cardx]")){RS.card=null;return rerender()}
+  const ne=t.closest("[data-nedit]"); if(ne){const n=RN.find(x=>x.id===+ne.dataset.nedit);RS.card=null;RS.ed={kind:n.kind,blk:n.blk,s:n.s,e:n.e,quote:n.quote,text:n.text,editId:n.id};return rerender()}
+  const nd=t.closest("[data-ndel]"); if(nd){const n=RN.find(x=>x.id===+nd.dataset.ndel),i=RN.indexOf(n);RN.splice(i,1);rerender();toast("刪掉了一條筆記",()=>RN.splice(i,0,n));return}
+  // 筆記整理
+  const ct=t.closest("[data-cat]"); if(ct){const k=ct.dataset.cat;RS.cat[k]=!RS.cat[k];return rerender()}
+  const al=t.closest("[data-allcat]"); if(al){const p=P.find(x=>x.id===view.id),k=al.dataset.allcat,ns=catNotes(p,k),c=CATS.find(x=>x[0]===k);
+    $("#md").innerHTML=`<h2>${c[1]}的筆記（${ns.length} 條）</h2><span class="pg">${esc(spineName(p))}</span><div class="md-list">${ns.map(n=>noteRow(p,n)).join("")}</div><div class="actions"><button class="btn g" data-close type="button">關閉</button></div>`;
+    $("#ov").hidden=false;return}
+  const gt=t.closest("[data-goto]"); if(gt){const [pid,nid]=gt.dataset.goto.split(":");const n=RN.find(x=>x.id===+nid);$("#ov").hidden=true;
+    RS.ed=null;RS.card={kind:n.kind,blk:n.blk};view={t:"read",id:pid,blk:n.blk,by:view.by};return render()}
+});
+</script>
+<!-- ===== 第二輪加的到此 ===== -->
+<!-- ===== 書房新功能（B6）（第三輪加的）：確定／取消確認、引用在哪一句（右側拉出） ===== -->
+<style>
+.cbtn{border:0;background:none;padding:0;font-size:12.5px;color:var(--ink);text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
+.cbtn.hi{color:var(--accent)}
+.cbtn:hover,.cnum:hover{color:var(--accent);text-decoration:underline}
+.cnum{font-weight:500;color:var(--ink)}
+.cdrawer{position:fixed;top:0;right:0;bottom:0;width:min(470px,94vw);background:var(--surface);border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(0,0,0,.12);z-index:18;display:flex;flex-direction:column;animation:slidein .18s ease-out}
+@keyframes slidein{from{transform:translateX(40px);opacity:.4}to{transform:none;opacity:1}}
+.cdrawer .dh{display:flex;align-items:flex-start;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.cdrawer .dh b{font-size:15px;font-family:var(--f-display)}
+.cdrawer .dh .x{margin-left:auto;border:0;background:none;font-size:22px;line-height:1;color:var(--muted);padding:0 2px}
+.cdrawer .rt{font-size:12.5px;color:var(--muted);margin-top:3px}
+.cdrawer .db{flex:1;overflow:auto;padding:6px 16px 20px}
+.occ{padding:12px 0;border-top:1px solid var(--line)}
+.occ:first-child{border-top:0}
+.occ .oh{display:flex;gap:8px;align-items:baseline;font-size:12.5px;color:var(--muted);margin-bottom:5px}
+.occ .oh b{color:var(--ink);font-weight:600}
+.occ .oh .lk{margin-left:auto}
+.occ p{margin:0;font-size:14px;line-height:1.85;background:var(--surface-2);border-radius:6px;padding:8px 10px}
+.hly{background:#fde68a;border-bottom:2px solid #e0b100;padding:1px 0}
+.cmk{font-weight:700;color:#7a4a00}
+</style>
+<script>
+/* ---------- 內文引用在哪一句（純程式：照這篇的引用寫法找出每個引用標記） ---------- */
+const OCC={};
+function refHead(t){const m=t.match(/^(?:de |van )?[^\s,]+/);return {first:m?m[0].replace(/,/g,""):"",year:(t.match(/\b(20\d\d)\b/)||[])[1]}}
+function expandNums(s){const o=[];s.split(",").forEach(x=>{x=x.trim();const m=x.match(/^(\d+)\s*[-–]\s*(\d+)$/);if(m){for(let i=+m[1];i<=+m[2];i++)o.push(i)}else if(/^\d+$/.test(x))o.push(+x)});return o}
+function occurrences(p){
+  if(OCC[p.ident]) return OCC[p.ident];
+  const d=tr(p), refs=d.refs, heads=refs.map(r=>r[4]?{first:r[4],year:String(r[5])}:refHead(r[1])), out={};
+  // 和 step1 同樣的規則：前面緊接字母的（F[7, 80]）、整組有編號超過參考文獻總數的，整組不算；而且只收 step1 記錄過的那幾頁
+  const add=(n,i,ms,me)=>{if(n<1||n>refs.length)return;const k=refs[n-1][2],pg=docOf(p)[i][2];if(d.cites[k]&&![pg,pg-1,pg+1].some(x=>d.cites[k].includes(x)))return;/* 跨頁接起來的段落，頁碼前後差一頁也算 */(out[k]=out[k]||[]).push({blk:i,ms,me})};
+  const okGroup=(t,m,ns)=>ns.length>0&&!/(?:^|[^A-Za-z])[A-Za-zχ]\s?$/.test(t.slice(Math.max(0,m.index-3),m.index))&&ns.every(n=>n>=1&&n<=refs.length);
+  const take=(t,i,re,lead)=>{let m;while((m=re.exec(t))){const ns=expandNums(m[1]);if(lead?ns.every(n=>n>=1&&n<=refs.length):okGroup(t,m,ns))ns.forEach(n=>add(n,i,m.index,m.index+m[0].length))}};
+  docOf(p).forEach((b,i)=>{
+    if(b[0]!=="p"||b[3]==="fig") return; const t=b[1]; let m;
+    if(d.style==="bracket") take(t,i,/\[([\d,\s\-–]+)\]/g);
+    else if(d.style==="paren") take(t,i,/\(([\d,\s\-–]+)\)/g);
+    else if(d.style==="super") take(t,i,/(?<=[a-z])(\d+(?:[,\-–]\d+)*)\b/g,true);
+    else if(d.style==="authoryear"){const re=/\(([^()]*\d{4}[^()]*)\)/g;
+      while((m=re.exec(t))){let pos=m.index+1;m[1].split(";").forEach(ch=>{const mm=ch.match(/\s*([A-Z][A-Za-z]+).*?(\d{4})/);
+        const s=t.indexOf(ch.trim(),pos);pos=s+ch.trim().length;
+        if(mm){const k=heads.findIndex(h=>h.first===mm[1]&&h.year===mm[2]);if(k>=0)add(k+1,i,s,s+ch.trim().length)}})}}
+  });
+  return OCC[p.ident]=out;
+}
+function sentAround(t,pos){
+  const bs=[0];const re=/[.!?]\s+(?=[A-Z(【\[])/g;let m;
+  while((m=re.exec(t))){if(/(et al|e\.g|i\.e|Fig|vs)\.$/.test(t.slice(Math.max(0,m.index-6),m.index+1)))continue;bs.push(m.index+m[0].length)}
+  bs.push(t.length);let s=0,e=t.length;for(let i=0;i<bs.length-1;i++){if(bs[i]<=pos&&pos<bs[i+1]){s=bs[i];e=bs[i+1];break}}
+  while(e>s&&/\s/.test(t[e-1]))e--;
+  return [s,e];
+}
+function secName(p,blk){const d=docOf(p);let h="",s="";for(let i=blk;i>=0;i--){if(d[i][0]==="s"&&!s)s=d[i][1];if(d[i][0]==="h"){h=d[i][1];break}}return h+(s?" › "+s:"")}
+function drawDrawer(){
+  let el=document.getElementById("cdrawer");
+  if(!RS.drawer){if(el)el.remove();return}
+  const p=P.find(x=>x.id===RS.drawer.pid), k=RS.drawer.key, d=docOf(p), occ=occurrences(p)[k]||[];
+  const ref=tr(p).refs.find(r=>r[2]===k)||[], base=P.find(x=>x.id===RS.drawer.from);
+  const lib=byIdent(k);
+  if(!el){el=document.createElement("aside");el.id="cdrawer";el.className="cdrawer";el.setAttribute("aria-label","引用在哪一句");document.body.appendChild(el)}
+  el.innerHTML=`<div class="dh"><div><b>${esc(spineName(p))} 引用它 ${occ.length} 次</b>
+      <div class="rt">${base&&base.id!==p.id?`（從 ${esc(spineName(base))} 的參考文獻點過來）　<button class="lk" data-open="${p.id}" type="button">打開「${esc(spineName(p))}」書頁</button><br>`:""}在這篇是第 ${ref[0]} 條：${esc(ref[1]||"")}${lib?`　<button class="lk" data-open="${lib.id}" type="button">在你的書庫，打開這本</button>`:""}</div></div>
+      <button class="x" data-dclose type="button" aria-label="關閉">×</button></div>
+    <div class="db">${tr(p).style==="super"?`<p class="info" style="margin:10px 0 0">這篇的引用是上標數字，抽成文字後跟前一個字黏在一起，下面的句子有些可能抓錯（例如把數值當成引用），請以原文為準。</p>`:""}${occ.map((o,i)=>{const t=d[o.blk][1],[s,e]=sentAround(t,o.ms);
+      const para=esc(t.slice(0,s))+`<span class="hly">${esc(t.slice(s,o.ms))}<span class="cmk">${esc(t.slice(o.ms,o.me))}</span>${esc(t.slice(o.me,e))}</span>`+esc(t.slice(e));
+      return `<div class="occ"><div class="oh"><b>第 ${i+1} 處</b><span>p.${d[o.blk][2]} · ${esc(secName(p,o.blk))}</span><button class="lk" data-gotoblk="${p.id}:${o.blk}" type="button">到原文看 →</button></div><p>${para}</p></div>`}).join("")
+      ||`<p class="hint">內文裡沒有找到引用它的地方。</p>`}</div>`;
+}
+document.addEventListener("click",e=>{
+  const t=e.target;
+  const cf=t.closest("[data-conf]");
+  if(cf){const k=cf.dataset.conf,key=confKey(k),d=new Date(),tm=`${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`;
+    RS.conf[key]=tm;RS.open[k]=false;rerender();toast(`確認好了，「${k==="fig"?"圖說":"參考文獻"}」的 ⚑ 拿掉了`,()=>{delete RS.conf[key]});return}
+  const uc=t.closest("[data-unconf]");
+  if(uc){const key=confKey(uc.dataset.unconf),old=RS.conf[key];delete RS.conf[key];rerender();toast("取消確認了，⚑ 回來了",()=>{RS.conf[key]=old});return}
+  const cs=t.closest("[data-cites]");
+  if(cs){const [pid,key]=cs.dataset.cites.split("|");RS.drawer={pid,key,from:view.id};drawDrawer();return}
+  if(t.closest("[data-dclose]")){RS.drawer=null;drawDrawer();return}
+  const gb=t.closest("[data-gotoblk]");
+  if(gb){const [pid,blk]=gb.dataset.gotoblk.split(":");RS.drawer=null;drawDrawer();RS.card=null;RS.ed=null;view={t:"read",id:pid,blk:+blk,by:view.by};return render()}
+  if(t.closest("[data-back],#brand,#fbtn,#gbtn,#pbtn")&&RS.drawer){RS.drawer=null;drawDrawer()}
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&RS.drawer){RS.drawer=null;drawDrawer()}});
+</script>
+<!-- ===== 第三輪加的到此 ===== -->
+<!-- ===== 書房新功能（B6）（第四輪加的）：討論欄（不用 AI）、實驗目錄 ===== -->
+<style>
+/* 討論 */
+.dtools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
+.dgrp{margin-bottom:12px}
+.dgrp>h3{font-size:14.5px;margin:0 0 6px;display:flex;gap:8px;align-items:baseline}
+.dgrp>h3 .hint{font-family:var(--f-body);font-weight:400}
+.ds{display:grid;grid-template-columns:28px minmax(0,1fr);gap:0 6px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 12px 9px 6px;margin-bottom:7px}
+.ds.fav{border-color:#e0b100;box-shadow:inset 3px 0 0 #e0b100}
+.star{border:0;background:none;font-size:18px;line-height:1.3;color:#b9c4be;padding:0}
+.ds.fav .star{color:#e0a800}
+.ds .tx{font-size:14.5px;line-height:1.75}
+.cue{border-bottom:2px solid var(--accent);font-weight:600}
+.ccite{border:0;background:var(--accent-soft);color:var(--accent);border-radius:4px;padding:0 4px;font:inherit;font-size:13.5px}
+.ccite:hover{background:var(--accent);color:var(--accent-ink)}
+.ds .dm{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:12.5px;color:var(--muted);margin-top:4px}
+.ds .dm select{border:1px solid var(--line);border-radius:5px;background:var(--surface-2);font-size:12.5px;padding:1px 4px}
+.tagc{font-size:11.5px;border-radius:3px;padding:0 6px;background:var(--surface-2);border:1px solid var(--line)}
+.tagc.y{background:#eef2fb;border-color:#cdd8f0;color:#34508a}
+.mynote{grid-column:2;margin-top:6px;background:var(--mine-soft);color:var(--mine);border-radius:6px;padding:6px 10px;font-size:13.5px}
+.mynote b{font-size:11.5px;display:block;font-weight:500}
+.mynote textarea{width:100%;min-height:54px;border:1px solid var(--line);border-radius:6px;padding:5px 7px;font-size:13.5px;background:var(--surface)}
+/* 實驗目錄 */
+.xtabs{display:flex;gap:6px;margin:0 0 14px}
+.xcmp{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface);margin:6px 0 4px}
+.xcmp table{border-collapse:collapse;width:100%;min-width:640px;font-size:13.5px}
+.xcmp th,.xcmp td{border-top:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+.xcmp thead th{border-top:0;background:var(--surface-2);font-weight:500;font-size:13px}
+.xcmp td:first-child,.xcmp th:first-child{color:var(--muted);white-space:nowrap;width:9em;position:sticky;left:0;background:var(--surface)}
+.xcmp thead th:first-child{background:var(--surface-2)}
+.xcmp tr.diff td:not(:first-child){background:#fff8e6}
+.xcmp tr.sec td{background:var(--surface-2);font-size:12px;color:var(--muted);font-weight:600;letter-spacing:.06em}
+.fchip{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface-2);border-radius:6px;padding:3px 7px;margin:0 0 4px;font-size:12.5px;color:inherit}
+.fchip:hover{border-color:var(--accent)}
+.fchip b{font-family:var(--f-mono);color:var(--accent);font-weight:500;margin-right:5px}
+.xexp{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:10px}
+.xexp h3{font-size:15.5px}
+.xexp .en{font-family:var(--f-mono);font-size:12px;color:var(--muted);margin-left:8px}
+</style>
+<script>
+/* ---------- 討論：只放作者自己寫的句子，提示詞是可改的規則（正式版放在 pipeline/rules/） ---------- */
+// 提示詞在 pipeline/rules/discussion_cues.json（step3 放進 window.LIBRARY_RULES）
+const CUES=((window.LIBRARY_RULES||{}).cues||[]).map(([t,s])=>[t,new RegExp(s,"i")]);
+const DTYPES=["主張","推測","限制","與他人比較","其他"];
+RS.dsv=RS.dsv||{}; RS.dview=RS.dview||"cand";
+function discSents(p){
+  const d=docOf(p), occ=occurrences(p), out=[];
+  d.forEach((b,i)=>{ if(b[0]!=="p"||b[3]!=="disc") return; const t=b[1];
+    const bs=[0];const re=/[.!?]\s+(?=[A-Z(【\[])/g;let m;
+    while((m=re.exec(t))){if(/(et al|e\.g|i\.e|Fig|vs)\.$/.test(t.slice(Math.max(0,m.index-6),m.index+1)))continue;bs.push(m.index+m[0].length)}
+    bs.push(t.length);
+    for(let j=0;j<bs.length-1;j++){let s=bs[j],e=bs[j+1];while(e>s&&/\s/.test(t[e-1]))e--; if(e-s<3) continue;
+      const tx=t.slice(s,e); let type="其他",cue=null;
+      for(const [ty,rx] of CUES){const mm=tx.match(rx);if(mm){type=ty;cue={w:mm[0],at:mm.index};break}}
+      const marks=[];Object.entries(occ).forEach(([k,os])=>os.forEach(o=>{if(o.blk===i&&o.ms>=s&&o.me<=e)marks.push({k,ms:o.ms-s,me:o.me-s})}));
+      out.push({key:p.ident+":"+i+":"+j,blk:i,page:b[2],tx,type,cue,marks});}
+  });
+  return out;
+}
+function sentHTML(p,x){
+  const cuts=new Set([0,x.tx.length]); if(x.cue){cuts.add(x.cue.at);cuts.add(x.cue.at+x.cue.w.length)}
+  x.marks.forEach(m=>{cuts.add(m.ms);cuts.add(m.me)}); const pts=[...cuts].sort((a,b)=>a-b); let h="";
+  for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],seg=x.tx.slice(a,b);
+    const mk=x.marks.filter(m=>m.ms===a&&m.me===b);
+    if(mk.length){h+=`<button class="ccite" data-dcite="${p.id}|${mk.map(m=>esc(m.k)).join(",")}" type="button" title="這是引用，點一下看是哪篇">${esc(seg)}</button>`;continue}
+    h+=(x.cue&&a===x.cue.at)?`<span class="cue">${esc(seg)}</span>`:esc(seg)}
+  return h;
+}
+function discSection(p){
+  const all=discSents(p), sv=k=>RS.dsv[k]||{};
+  const typeOf=x=>sv(x.key).type||x.type;
+  if(!all.length) return `<section class="blk" data-sec="disc"><h2>討論</h2><p class="hint" style="margin:0">這篇找不到討論段落（開頭是 Discussion、Conclusions 這類標題的段落）。系統不猜；正式版可以讓你自己指定從哪頁到哪頁。</p></section>`;
+  const cand=all.filter(x=>x.type!=="其他"), fav=all.filter(x=>sv(x.key).fav);
+  let list=RS.dview==="fav"?fav:RS.dview==="all"?all:all.filter(x=>x.type!=="其他"||sv(x.key).fav||sv(x.key).type);
+  const row=x=>{const s=sv(x.key),ty=typeOf(x);
+    return `<div class="ds${s.fav?" fav":""}"><button class="star" data-dfav="${x.key}" type="button" title="${s.fav?"取消收藏":"收藏這句"}" aria-label="${s.fav?"取消收藏":"收藏"}">${s.fav?"★":"☆"}</button>
+      <div class="tx">${sentHTML(p,x)}${src(p.id,x.page,"討論的句子")}</div>
+      <div class="dm">${x.cue?`<span>提示詞「${esc(x.cue.w)}」→ ${x.type}</span>`:`<span>沒有提示詞</span>`}
+        <span class="tagc${x.marks.length?" y":""}">${x.marks.length?"含引用（可能在講別人的研究）":"不含引用"}</span>
+        <label>分類 <select data-dtype="${x.key}">${DTYPES.map(t=>`<option${t===ty?" selected":""}>${t}</option>`).join("")}</select></label>
+        ${s.type?`<span>（你改的，原本是 ${x.type}）</span>`:""}
+        <button class="lk" data-dnote="${x.key}" type="button">${s.note?"✎ 改我的筆記":"✎ 寫我的筆記"}</button>
+        <button class="lk" data-gotoblk="${p.id}:${x.blk}" type="button">到原文看 →</button></div>
+      ${RS.dnoteEdit===x.key?`<div class="mynote"><b>我的筆記（這是你的想法，不是論文寫的）</b><textarea id="dnt">${esc(s.note||"")}</textarea>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px"><button class="btn g" data-dncancel type="button">取消</button><button class="btn" data-dnsave="${x.key}" type="button">存</button></div></div>`
+        :s.note?`<div class="mynote"><b>我的筆記</b>${esc(s.note)}</div>`:""}</div>`};
+  return `<section class="blk" data-sec="disc"><h2 class="hx">討論<span class="hxr"><span class="hint">程式標出 ${cand.length} 句候選、你收藏 ${fav.length} 句</span></span></h2>
+    <p class="hint" style="margin:0 0 8px">這裡只放<b>作者自己寫的句子</b>（逐字、附頁碼），系統不寫任何內容。句子被標出來，是因為裡面有底線的提示詞；含引用的句子常常在講別人的研究。點綠色的引用可以看是哪篇。</p>
+    <div class="dtools"><button class="chip" data-dview="cand" aria-pressed="${RS.dview==="cand"}" type="button">候選句 ${cand.length}</button>
+      <button class="chip" data-dview="fav" aria-pressed="${RS.dview==="fav"}" type="button">★ 只看收藏 ${fav.length}</button>
+      <button class="chip" data-dview="all" aria-pressed="${RS.dview==="all"}" type="button">討論的每一句 ${all.length}</button></div>
+    ${DTYPES.map(t=>{const xs=list.filter(x=>typeOf(x)===t);return xs.length?`<div class="dgrp"><h3>${t}<span class="hint">${xs.length} 句</span></h3>${xs.map(row).join("")}</div>`:""}).join("")
+      ||`<p class="hint">${RS.dview==="fav"?"還沒有收藏。按句子左邊的 ☆ 就會收藏。":"沒有句子。"}</p>`}</section>`;
+}
+
+/* ---------- 實驗目錄：依實驗類別比較各篇的條件與圖（類別用關鍵字規則，不用 AI） ---------- */
+// 實驗分類在 pipeline/rules/experiment_categories.json
+const XCAT=((window.LIBRARY_RULES||{}).xcat||[]).map(([t,s])=>[t,new RegExp(s,"i")]);
+RS.xopen=RS.xopen||{};RS.xmode=RS.xmode||"exp";
+function expGroups(){
+  const g={};
+  P.forEach(p=>p.exps.forEach(e=>{const k=(e.en||e.n).toLowerCase().trim();(g[k]=g[k]||{k,n:e.n,en:e.en,items:[]}).items.push({p,e})}));
+  const cats={};Object.values(g).forEach(x=>{const c=(XCAT.find(([n,rx])=>rx.test(x.en+" "+x.n))||["未分類"])[0];(cats[c]=cats[c]||[]).push(x)});
+  return [...XCAT.map(x=>x[0]),"未分類"].filter(c=>cats[c]).map(c=>[c,cats[c]]);
+}
+function cmpTable(x){
+  const its=x.items, val=(arr,k)=>{const r=arr.find(a=>a[0]===k);return r?r[1]:null};
+  const keys=(f)=>[...new Set(its.flatMap(i=>i.e[f].map(a=>a[0])))];
+  const cell=v=>v==null?`<span class="hint">—（這篇沒寫）</span>`:gap(v);
+  const rows=(f,label)=>{const ks=keys(f);return ks.length?`<tr class="sec"><td colspan="${its.length+1}">${label}</td></tr>`+ks.map(k=>{const vs=its.map(i=>val(i.e[f],k));
+    const diff=its.length>1&&new Set(vs.map(v=>v==null?"∅":v)).size>1;return `<tr class="${diff?"diff":""}"><td>${esc(k)}</td>${vs.map(v=>`<td>${cell(v)}</td>`).join("")}</tr>`}).join(""):""};
+  return `<div class="xcmp"><table><thead><tr><th></th>${its.map(i=>`<th><button class="lk" data-open="${i.p.id}" type="button">${esc(spineName(i.p))}</button>${cmpBtn(i.p,i.p.exps.indexOf(i.e))}<br><span class="hint">${esc(i.p.journal)} ${i.p.year}</span></th>`).join("")}</tr></thead><tbody>
+    ${rows("ani","動物")}${rows("cond","條件")}
+    <tr class="sec"><td colspan="${its.length+1}">結果與圖</td></tr>
+    <tr><td>結果</td>${its.map(i=>`<td>${esc(i.e.res)} ${src(i.p.id,i.e.rp,i.e.n+"：結果")}</td>`).join("")}</tr>
+    <tr><td>圖</td>${its.map(i=>{const fs=figsOf(i.p.id,i.e.n);return `<td>${fs.length?fs.map(f=>`<button class="fchip" data-fig="${i.p.id}:${f.id}" type="button"><b>Fig. ${esc(f.id)}</b>${f.ty.map(t=>FT[t]).join("、")}<br><span class="hint">${esc(f.d.slice(0,70))}${f.d.length>70?"…":""}</span></button>`).join(""):`<span class="gap">沒有對應到圖</span>`}</td>`}).join("")}</tr>
+  </tbody></table></div>`;
+}
+function renderExpCat(){
+  const G=expGroups();
+  if(RS.xopen.__init!==1){RS.xopen.__init=1;if(G[0])RS.xopen[G[0][0]]=true}
+  const nExp=P.reduce((n,p)=>n+p.exps.length,0), pend=P.filter(p=>p.pending).length;
+  app.innerHTML=`<button class="back" data-back>← 回書架</button>
+  <div class="rh"><span class="hint">需要某種實驗時，知道該看哪幾篇、條件差在哪、各自的圖</span><h1>實驗目錄</h1></div>
+  <div class="xtabs"><button class="chip" data-xmode="exp" aria-pressed="true" type="button">依實驗（新）</button><button class="chip" data-xmode="type" aria-pressed="false" type="button">依圖的類型（原本的圖目錄）</button></div>
+  <p class="hint" style="margin:0 0 12px">實驗類別是用一份「關鍵字對應類別」的規則判斷的，不是 AI；對不上的放「未分類」。同一種實驗有好幾篇做過時，下面的表格會並排比較，<span style="background:#fff8e6;padding:0 4px">淡黃色</span>的列是各篇不一樣的地方。${pend?`另外有 ${pend} 篇還沒做實驗擷取，所以不在這裡。`:""}</p>
+  ${!nExp?`<div class="empty">書庫裡還沒有擷取到任何實驗。</div>`:""}
+  <div class="ns-list">${G.map(([c,xs])=>{const open=RS.xopen[c];const np=new Set(xs.flatMap(x=>x.items.map(i=>i.p.id))).size;
+    return `<div class="ns${open?" open":""}" style="--c:var(--accent);--bg-c:var(--accent-soft)">
+      <button class="ns-h" data-xcat="${esc(c)}" aria-expanded="${!!open}" type="button">${esc(c)}<span class="cnt2">${xs.length} 種實驗 · ${np} 篇</span><span class="chev">⌄</span></button>
+      ${open?`<div class="ns-b">${xs.map(x=>`<div class="xexp"><h3>${esc(x.n)}<span class="en">${esc(x.en)}</span></h3>
+        <p class="hint" style="margin:2px 0 4px">${x.items.length>1?`${x.items.length} 篇做過，並排比較：`:`只有 1 篇做過：`}</p>${cmpTable(x)}</div>`).join("")}</div>`:""}</div>`}).join("")}</div>`;
+}
+function renderFigsTabbed(ty){
+  renderFigs(ty);
+  const back=app.querySelector(".back");
+  back.insertAdjacentHTML("afterend",`<div class="xtabs" style="margin-top:4px"><button class="chip" data-xmode="exp" aria-pressed="false" type="button">依實驗（新）</button><button class="chip" data-xmode="type" aria-pressed="true" type="button">依圖的類型（原本的圖目錄）</button></div>`);
+}
+
+/* ---------- 點按 ---------- */
+document.addEventListener("click",e=>{
+  const t=e.target;
+  const fv=t.closest("[data-dfav]"); if(fv){const k=fv.dataset.dfav,s=RS.dsv[k]=RS.dsv[k]||{},was=!!s.fav;s.fav=!was;rerender();toast(was?"取消收藏":"收藏了這句",()=>{s.fav=was});return}
+  const dv=t.closest("[data-dview]"); if(dv){RS.dview=dv.dataset.dview;return rerender()}
+  const dn=t.closest("[data-dnote]"); if(dn){RS.dnoteEdit=dn.dataset.dnote;rerender();const a=$("#dnt");a&&a.focus();return}
+  if(t.closest("[data-dncancel]")){RS.dnoteEdit=null;return rerender()}
+  const ds=t.closest("[data-dnsave]"); if(ds){const k=ds.dataset.dnsave,s=RS.dsv[k]=RS.dsv[k]||{},old=s.note;s.note=$("#dnt").value.trim();RS.dnoteEdit=null;rerender();toast("我的筆記存好了",()=>{s.note=old});return}
+  const dc=t.closest("[data-dcite]");
+  if(dc){const [pid,ks]=dc.dataset.dcite.split("|"),p=P.find(x=>x.id===pid),refs=tr(p).refs;
+    $("#md").innerHTML=`<h2>這個引用是哪篇</h2><span class="pg">${esc(dc.textContent)}</span>
+      ${ks.split(",").map(k=>{const r=refs.find(x=>x[2]===k)||[],lib=byIdent(k);return `<div class="box"><b>第 ${r[0]} 條</b>　${esc(r[1]||"")}<br>
+        ${lib?`<span class="tagin">在你的書庫</span> <button class="lk" data-open="${lib.id}" type="button">打開「${esc(spineName(lib))}」</button>`:`<span class="tagout">不在你的書庫</span>`}
+        　<button class="lk" data-cites="${p.id}|${esc(k)}|" type="button">看這篇哪幾句引用它 →</button></div>`}).join("")}
+      <div class="actions"><button class="btn g" data-close type="button">關閉</button></div>`;
+    $("#ov").hidden=false;return}
+  if(t.closest("#ov [data-cites]")) $("#ov").hidden=true;
+  const xm=t.closest("[data-xmode]"); if(xm){RS.xmode=xm.dataset.xmode;view={t:"figs",ty:"",by:view.by};return render()}
+  const xc=t.closest("[data-xcat]"); if(xc){const c=xc.dataset.xcat;RS.xopen[c]=!RS.xopen[c];return rerender()}
+});
+document.addEventListener("change",e=>{const s=e.target.closest("[data-dtype]");if(!s)return;const k=s.dataset.dtype,o=RS.dsv[k]=RS.dsv[k]||{},old=o.type;
+  const x=discSents(P.find(p=>p.id===view.id)).find(y=>y.key===k);o.type=s.value===x.type?undefined:s.value;rerender();toast("分類改好了",()=>{o.type=old})});
+document.addEventListener("click",e=>{if(e.target.closest("#fbtn"))RS.xmode="exp"},true);
+</script>
+<!-- ===== 第四輪加的到此 ===== -->
+<!-- ===== 書房新功能（B6）（第五輪加的）：固定的回上一頁、書脊名稱、比較表、原文的表格／註腳／PDF 原頁／參考文獻 ===== -->
+<style>
+/* 回上一頁固定在畫面上方 */
+#app>.back,#app>.stbar{position:sticky;top:var(--hh,58px);z-index:6;background:var(--bg);padding-top:8px;padding-bottom:8px;margin-top:-8px}
+#app>.back{display:block;width:100%;text-align:left;margin-bottom:6px}
+.totop{position:fixed;right:18px;bottom:18px;z-index:16;border:1px solid var(--line);background:var(--surface);color:var(--accent);border-radius:999px;padding:7px 14px;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.12)}
+.toast{bottom:84px}
+/* 原文：註腳、表格、參考文獻、看 PDF 原頁 */
+.rn{font-size:12.5px;color:var(--muted);background:var(--surface-2);border-left:3px solid var(--line);border-radius:0 6px 6px 0;padding:5px 10px;margin:4px 0 12px;line-height:1.6}
+.rn .nl{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:3px;padding:0 5px;margin-right:6px;background:var(--surface)}
+.pdfb{font-family:var(--f-body);font-size:12px}
+.rt{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0 14px;background:var(--surface-2)}
+.rt .tth{font-weight:600;font-size:14.5px;margin-bottom:2px}
+.rt .hint{margin:2px 0 6px}
+.rt details{margin-top:6px;font-size:13px}
+.rt summary{cursor:pointer;color:var(--muted)}
+.tgrid{overflow:auto;max-height:480px;background:var(--surface);border:1px solid var(--line);border-radius:6px;margin-top:6px}
+.tgrid table{border-collapse:collapse;font-size:12.5px;line-height:1.45;min-width:100%}
+.tgrid td{border:1px solid var(--line);padding:3px 7px;vertical-align:top;white-space:normal;min-width:4em}
+.tgrid tr:first-child td{background:var(--surface-2);font-weight:600}
+.traw{font-family:var(--f-mono);font-size:12px;line-height:1.6;max-height:260px;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-top:6px}
+.rrefs{margin-top:22px;border-top:2px solid var(--line);padding-top:6px}
+.rrefs h2{font-size:19px;margin:10px 0 8px}
+.rrefs ol{margin:0;padding-left:2.4em;font-size:13.5px;line-height:1.65}
+.rrefs li{margin-bottom:5px}
+.pdfwrap{flex:1;display:flex;flex-direction:column}
+.pdfwrap iframe{flex:1;border:0;width:100%;min-height:60vh;background:#525659}
+.cdrawer.wide{width:min(760px,96vw)}
+/* 比較表 */
+.cmpb{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:1px 10px;font-size:12px;color:var(--accent);margin-left:8px;white-space:nowrap;font-family:var(--f-body);font-weight:400}
+.cmpb[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.ctray{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:17;background:var(--ink);color:#fff;border-radius:12px;padding:8px 10px 8px 16px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:94vw;flex-wrap:wrap}
+.ctray .ci{display:inline-flex;align-items:center;gap:4px;background:rgba(255,255,255,.12);border-radius:999px;padding:1px 4px 1px 10px;font-size:12.5px}
+.ctray .ci button{border:0;background:none;color:#ddd;font-size:15px;line-height:1;padding:0 4px}
+.ctray .go2{border:0;background:#9be3c4;color:#10251c;border-radius:8px;padding:5px 14px;font-weight:600}
+.ctray .clr{border:0;background:none;color:#ccc;text-decoration:underline;font-size:12.5px}
+.cmpv table{border-collapse:collapse;min-width:100%;font-size:13.5px;background:var(--surface)}
+.cmpv th,.cmpv td{border-top:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;min-width:200px}
+.cmpv thead th{position:sticky;top:0;background:var(--surface-2);z-index:2;border-top:0}
+.cmpv td:first-child,.cmpv th:first-child{position:sticky;left:0;background:var(--surface);min-width:8.5em;width:8.5em;color:var(--muted);z-index:1}
+.cmpv thead th:first-child{z-index:3;background:var(--surface-2)}
+.cmpv tr.diff td:not(:first-child){background:#fff8e6}
+.cmpv tr.sec td{background:var(--surface-2)!important;font-size:12px;color:var(--muted);font-weight:600}
+.cmpv .rm{border:0;background:none;color:var(--muted);float:right;font-size:16px;line-height:1;padding:0 2px}
+.cmpv .ex{font-weight:600;color:var(--ink);font-size:14px;display:block;margin-top:2px}
+.cmpwrap{overflow:auto;max-height:calc(100vh - var(--hh,58px) - 150px);border:1px solid var(--line);border-radius:8px}
+</style>
+<script>
+/* ---------- 固定在上方：量頁首高度；捲很下面時出現「回到最上面」 ---------- */
+function setHH(){const t=document.querySelector("header.top");if(t)document.documentElement.style.setProperty("--hh",t.offsetHeight+"px")}
+window.addEventListener("resize",setHH);window.addEventListener("load",setHH);
+window.addEventListener("scroll",()=>{let b=document.getElementById("totop");
+  if(scrollY>700){if(!b){b=document.createElement("button");b.id="totop";b.className="totop";b.type="button";b.textContent="↑ 回到最上面";b.onclick=()=>scrollTo({top:0,behavior:"smooth"});document.body.appendChild(b)}}
+  else if(b)b.remove()},{passive:true});
+
+// 書脊名稱（2026-12-08 改）：只看這本書自己（標題＋這篇的關鍵字），不跟其他書比，不用詞表、不用 AI。
+// 一本書第一次上架時取好名字就存起來（SPA），之後加新書、改規則都不會動到它；只有你自己改名才會變。
+// 1. 標題用標點和「沒有意義的字」（SPINE_STOP：the、of、during、reveals 這類一般英文用字，跟任何論文都無關）切成幾段詞組
+// 2. 用這篇自己的關鍵字打分：作者標的關鍵字每個 20 分；全文最常出現的詞組照次數算（單字打四折，免得基因名這類單字蓋過主題）
+// 3. 分數最高的那段，以命中的關鍵字為中心往右、往左補字，最多 24 字；每個詞第一個字母大寫
+// 4. 跟書架上已有的書脊同名時（不分大小寫），依序改用：同一段多放幾個字 → 其他段 → 加年份 → 加編號
+const SPINE_STOP=new Set(("a an the of in on at to for from by with without and or but as is are was were be been being into onto over under between during after before "+
+  "via its it their this that these those than versus vs not upon through across among within toward towards using use used based "+
+  "new novel role roles effect effects study studies analysis evidence impact impacts influence mechanism mechanisms model models review case "+
+  "reveals reveal revealed shows show showed induces induce induced mediates mediate mediated facilitates facilitate facilitated "+
+  "reduces reduce reduced reducing improves improve improved impairs impair impaired enhances enhance enhanced promotes promote promoted "+
+  "regulates regulate regulated affects affect affected alters alter altered increases increase increased decreases decrease decreased "+
+  "prevents prevent prevented drives drive driven shapes shape shaped causes cause caused leads lead underlies underlie "+
+  "resulting results result yields yield yielding follows follow following involves involve involved requires require required "+
+  "along about around behind beyond despite near per since until while whereas both each other different unique affecting "+
+  "mice mouse rats rat animals human humans patients").split(/\s+/));
+function spineCands(p){
+  const T0=String(p.title||"").replace(/^【範例】/,"").trim();
+  const chunks=[]; let cur=[];
+  (T0.match(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*|[^A-Za-z0-9\s]/g)||[]).forEach(tok=>{
+    if(!/[A-Za-z]/.test(tok)||SPINE_STOP.has(tok.toLowerCase())){if(cur.length)chunks.push(cur);cur=[];return}
+    cur.push(tok)});
+  if(cur.length) chunks.push(cur);
+  const cap=s=>s.replace(/(^|[\s-])([a-z])/g,(x,a,b)=>a+b.toUpperCase());
+  const out=[]; const add=x=>{x=String(x||"").trim().slice(0,24).trim();if(x&&!out.some(y=>y.toLowerCase()===x.toLowerCase()))out.push(cap(x))};
+  const trim=ws=>{ws=ws.slice();while(ws.length>1&&ws.join(" ").length>24)ws.shift();return ws.join(" ")};
+  if(!chunks.length){add(T0.slice(0,25).replace(/\s+\S*$/,"")||String(p.ident||""))}
+  else{
+    // 這篇自己的關鍵字：作者標的（A 層）每個 20 分；全文高頻詞（C 層）雙字詞組照次數、單字打四折
+    const kw=[]; const tier=k=>((p.kwT||[]).find(t=>t.lv===k)||{}).items||[];
+    tier("A").forEach(s=>{s=String(s).replace(/<[^>]*>/g,"").toLowerCase().trim();if(s)kw.push([s.split(/[^a-z0-9-]+/).filter(Boolean),20])});
+    tier("C").forEach(s=>{const m=String(s).match(/^(.*?)\s*×(\d+)$/);if(!m)return;const ws=m[1].toLowerCase().split(/\s+/).filter(Boolean);kw.push([ws,ws.length>1?+m[2]:+m[2]/4])});
+    const sc=chunks.map((c,i)=>{const lw=c.map(w=>w.toLowerCase());let s=0,best=null;
+      kw.forEach(([ws,w])=>{for(let j=0;j+ws.length<=lw.length;j++){if(ws.every((x,k)=>lw[j+k]===x)){s+=w;if(!best||w>best.w)best={a:j,b:j+ws.length,w};break}}});
+      return {c,i,s,best}}).sort((x,y)=>y.s-x.s||y.c.length-x.c.length||y.i-x.i);
+    // 以分數最高的關鍵字為中心，先往右、再往左補字，最多 24 字
+    const grow=x=>{if(!x.best)return trim(x.c);let a=x.best.a,b=x.best.b;const len=(a,b)=>x.c.slice(a,b).join(" ").length;
+      let moved=true;while(moved){moved=false;if(b<x.c.length&&len(a,b+1)<=24){b++;moved=true}else if(a>0&&len(a-1,b)<=24){a--;moved=true}}
+      return x.c.slice(a,b).join(" ")};
+    add(grow(sc[0]));
+    add(trim(sc[0].c));            // 撞名時：同一段多放幾個字
+    // 再不行：換別段（兩個字以上的詞組優先，只有一個字的最後才用）
+    sc.slice(1).filter(x=>x.c.length>1).forEach(x=>add(grow(x)));
+    sc.slice(1).filter(x=>x.c.length===1).forEach(x=>add(grow(x)));
+  }
+  const base=out[0]||String(p.ident||"");
+  if(p.year) add((base.length+5<=24?base:base.slice(0,19).replace(/\s+\S*$/,""))+" "+p.year);
+  for(let k=2;k<100;k++) add(base.slice(0,20).replace(/\s+\S*$/,"")+" ("+k+")");
+  return out;
+}
+// 還沒有書脊名稱的書，照編號順序一本一本給名字；已經有名字的（系統給的或你改的）先佔住，不會被動到
+function assignSpines(){
+  const taken=new Set(P.map(x=>SPN[x.ident]||SPA[x.ident]).filter(Boolean).map(s=>s.toLowerCase()));
+  let n=0;
+  P.filter(x=>!SPA[x.ident]).sort((a,b)=>String(a.ident).localeCompare(String(b.ident))).forEach(x=>{
+    const c=spineCands(x).find(s=>!taken.has(s.toLowerCase()))||String(x.ident);
+    SPA[x.ident]=c; taken.add(c.toLowerCase()); n++;
+  });
+  return n;
+}
+
+/* ---------- 原文：表格、參考文獻、看 PDF 原頁 ---------- */
+function tableBlock(p,b,i){
+  const pdf=hasPdfBtn(p), rows=b[4]||[];
+  if(rows.length&&Array.isArray(rows[0])){   // 有裝 Poppler：照每格的位置排回欄和列
+    const n=Math.max(...rows.map(r=>r.length));
+    return `<div class="rb rt" data-blk="${i}"><div class="tth">${esc(b[1]||"表格")}</div>
+      <p class="hint">表格是照 PDF 上每一格的位置排回來的，欄位偶爾會錯開；${pdf?"有疑問請按「看 PDF 原樣」對照。":"有疑問請對照原文。"}</p>
+      <div class="tgrid"><table>${rows.map(r=>`<tr>${Array.from({length:n},(_,k)=>`<td>${esc(r[k]||"")}</td>`).join("")}</tr>`).join("")}</table></div>
+      ${pdf?`<button class="btn g" data-pdfpg="${b[2]}" type="button" style="margin-top:8px">看第 ${b[2]} 頁的 PDF 原樣</button>`:""}</div>`;
+  }
+  return `<div class="rb rt" data-blk="${i}"><div class="tth">${esc(b[1]||"表格")}</div>
+    <p class="hint">PDF 轉成的文字裡，表格已經沒有欄和列的位置，硬排會變成一堆零碎的字，所以這裡先收起來。${pdf?"要看表格請按下面的按鈕，會打開 PDF 的這一頁。":""}</p>
+    ${pdf?`<button class="btn" data-pdfpg="${b[2]}" type="button">看第 ${b[2]} 頁的 PDF 原樣</button>`:""}
+    <details><summary>還是要看表格裡的文字（排版會亂）</summary><div class="traw">${(b[4]||[]).map(esc).join("<br>")}</div></details></div>`;
+}
+function readerRefs(p){
+  const r=tr(p).refs; if(!r.length) return "";
+  return `<div class="rrefs" id="reader-refs"><h2>參考文獻</h2><p class="hint" style="margin:0 0 8px">共 ${r.length} 條。點「看這篇哪幾句引用它」會從右邊拉出原文裡引用它的句子。</p><ol>${r.map(x=>{const lib=byIdent(x[2]),n=(tr(p).cites[x[2]]||[]).length;
+    return `<li value="${x[0]}">${esc(x[1])}${lib?` <span class="tagin">在你的書庫</span> <button class="lk" data-open="${lib.id}" type="button">打開</button>`:""}${n?`　<button class="lk" data-cites="${p.id}|${esc(x[2])}|" type="button">看這篇哪幾句引用它（${n} 次）</button>`:""}</li>`}).join("")}</ol></div>`;
+}
+function showPdf(p,pg){
+  const pdf=pdfUrl(p);
+  if(!pdf){ if(!p.fictional) return;
+    RS.drawer=null; let e0=document.getElementById("cdrawer"); if(e0) e0.remove();
+    e0=document.createElement("aside");e0.id="cdrawer";e0.className="cdrawer";e0.setAttribute("aria-label","PDF 原頁（示範）");
+    e0.innerHTML=`<div class="dh"><div><b>第 ${pg} 頁的 PDF 原樣</b><div class="rt">示範站</div></div><button class="x" data-pdfclose type="button" aria-label="關閉">×</button></div>
+      <div style="padding:16px;font-size:14px;line-height:1.8">這是<b>示範站</b>，虛構的論文沒有附 PDF 檔，所以打不開。<br><br>實際使用時，這裡會在右側打開你論文資料夾裡那篇 PDF 的<b>第 ${pg} 頁</b>，可以跟整理出來的文字對照，也可以在新分頁打開整份 PDF。</div>`;
+    document.body.appendChild(e0); return }
+  RS.drawer=null; let el=document.getElementById("cdrawer"); if(el) el.remove();
+  el=document.createElement("aside");el.id="cdrawer";el.className="cdrawer wide";el.setAttribute("aria-label","PDF 原頁");
+  el.innerHTML=`<div class="dh"><div><b>第 ${pg} 頁的 PDF 原樣</b><div class="rt">${esc(tr(p).pdfName||pdf)}　<a class="lk" href="${esc(pdf)}#page=${pg}" target="_blank" rel="noopener">在新分頁打開</a></div></div><button class="x" data-pdfclose type="button" aria-label="關閉">×</button></div>
+    <div class="pdfwrap"><iframe title="PDF 第 ${pg} 頁" src="${esc(pdf)}#page=${pg}"></iframe></div>`;
+  document.body.appendChild(el);
+}
+
+/* ---------- 比較表：自己選好幾個實驗，並排比較條件與圖（像買東西時的規格比較） ---------- */
+RS.cmp=RS.cmp||[]; RS.cmpDiff=RS.cmpDiff||false;
+const FIELD_SYN={"隻數":"每組隻數","每組動物數":"每組隻數","動物數":"每組隻數","週齡":"年齡","鼠齡":"年齡"};
+const fname=k=>FIELD_SYN[k]||k;
+const cmpKey=(p,i)=>p.id+"|"+i;
+function cmpBtn(p,i){const on=RS.cmp.includes(cmpKey(p,i));return `<button class="cmpb" data-cmp="${cmpKey(p,i)}" aria-pressed="${on}" type="button">${on?"✓ 已加入比較":"＋ 加入比較"}</button>`}
+function cmpItems(){return RS.cmp.map(k=>{const [pid,i]=k.split("|"),p=P.find(x=>x.id===pid);return p&&p.exps[+i]?{k,p,e:p.exps[+i]}:null}).filter(Boolean)}
+function drawTray(){
+  let t=document.getElementById("ctray"); const its=cmpItems();
+  if(!its.length||view.t==="cmp"){if(t)t.remove();return}
+  if(!t){t=document.createElement("div");t.id="ctray";t.className="ctray";document.body.appendChild(t)}
+  t.innerHTML=`<b style="font-size:13px">比較表</b>${its.map(x=>`<span class="ci">${esc(spineName(x.p))}・${esc(x.e.n)}<button data-cmprm="${x.k}" type="button" aria-label="移除">×</button></span>`).join("")}
+    <button class="go2" data-cmpgo type="button" ${its.length<2?"disabled title='至少選兩個'":""}>${its.length<2?"再選一個才能比":"開始比較（"+its.length+"）"}</button><button class="clr" data-cmpclear type="button">清除</button>`;
+}
+function renderCmp(){
+  const its=cmpItems();
+  if(!its.length){app.innerHTML=`<button class="back" data-back>← 回書架</button><div class="rh"><h1>比較表</h1></div><div class="empty">還沒有選實驗。到「實驗目錄」或書頁的實驗旁邊按「＋ 加入比較」。</div>`;return}
+  const val=(arr,k)=>{const r=arr.find(a=>fname(a[0])===k);return r?r[1]:null};
+  const keys=f=>[...new Set(its.flatMap(x=>x.e[f].map(a=>fname(a[0]))))];
+  const cell=v=>v==null?`<span class="hint">—（沒寫）</span>`:gap(v);
+  const rows=(f,label)=>{const ks=keys(f);let h="";ks.forEach(k=>{const vs=its.map(x=>val(x.e[f],k));const diff=new Set(vs.map(v=>v==null?"∅":v)).size>1;
+      if(RS.cmpDiff&&!diff)return;h+=`<tr class="${diff?"diff":""}"><td>${esc(k)}</td>${vs.map(v=>`<td>${cell(v)}</td>`).join("")}</tr>`});
+    return h?`<tr class="sec"><td>${label}</td>${its.map(()=>"<td></td>").join("")}</tr>`+h:""};
+  app.innerHTML=`<button class="back" data-back>← 回書架</button>
+   <div class="rh"><span class="hint">你選的 ${its.length} 個實驗，並排比較已知的條件</span><h1>比較表</h1></div>
+   <div class="dtools"><button class="chip" data-cmpdiff aria-pressed="${RS.cmpDiff}" type="button">只看不一樣的地方</button>
+     <span class="hint">淡黃色的列＝各實驗不一樣。「—（沒寫）」是那篇原文沒寫，不是 0。欄位名稱不同的（例如「隻數」和「每組隻數」）會盡量對齊，對不齊的會分成兩列。</span></div>
+   <div class="cmpwrap cmpv"><table><thead><tr><th>項目</th>${its.map(x=>`<th><button class="rm" data-cmprm="${x.k}" type="button" aria-label="從比較表拿掉" title="從比較表拿掉">×</button>
+     <button class="lk" data-open="${x.p.id}" type="button">${esc(spineName(x.p))}</button> <span class="hint">${esc(x.p.journal)} ${x.p.year}</span><span class="ex">${esc(x.e.n)}</span><span class="hint mono">${esc(x.e.en)}</span></th>`).join("")}</tr></thead><tbody>
+     ${rows("ani","動物")}${rows("cond","條件")}
+     <tr class="sec"><td>結果與圖</td>${its.map(()=>"<td></td>").join("")}</tr>
+     <tr><td>結果</td>${its.map(x=>`<td>${esc(x.e.res)} ${src(x.p.id,x.e.rp,x.e.n+"：結果")}</td>`).join("")}</tr>
+     <tr><td>圖</td>${its.map(x=>{const fs=figsOf(x.p.id,x.e.n);return `<td>${fs.length?fs.map(f=>`<button class="fchip" data-fig="${x.p.id}:${f.id}" type="button"><b>Fig. ${esc(f.id)}</b>${f.ty.map(t=>FT[t]).join("、")}<br><span class="hint">${esc(f.d.slice(0,60))}${f.d.length>60?"…":""}</span></button>`).join(""):`<span class="gap">沒有對應到圖</span>`}</td>`}).join("")}</tr>
+   </tbody></table></div>
+   <p class="hint" style="margin-top:10px">每一欄的條件都只來自那一篇自己的原文，不會互相補齊。</p>`;
+}
+
+/* ---------- 點按 ---------- */
+document.addEventListener("click",e=>{
+  const t=e.target;
+  const pp=t.closest("[data-pdfpg]"); if(pp){showPdf(P.find(x=>x.id===view.id),+pp.dataset.pdfpg);return}
+  if(t.closest("[data-pdfclose]")){const el=document.getElementById("cdrawer");el&&el.remove();return}
+  const cb=t.closest("[data-cmp]"); if(cb){const k=cb.dataset.cmp,i=RS.cmp.indexOf(k);i<0?RS.cmp.push(k):RS.cmp.splice(i,1);rerender();return}
+  const rm=t.closest("[data-cmprm]"); if(rm){const k=rm.dataset.cmprm,i=RS.cmp.indexOf(k);RS.cmp.splice(i,1);rerender();toast("從比較表拿掉了",()=>RS.cmp.splice(i,0,k));return}
+  if(t.closest("[data-cmpclear]")){const old=RS.cmp.slice();RS.cmp=[];rerender();toast("比較表清空了",()=>{RS.cmp=old});return}
+  if(t.closest("[data-cmpgo]")){view={t:"cmp",by:view.by};return render()}
+  if(t.closest("[data-cmpdiff]")){RS.cmpDiff=!RS.cmpDiff;return rerender()}
+});
+</script>
+<!-- ===== 第五輪加的到此 ===== -->
+<!-- ===== 書房新功能（B6）（第六輪加的）：書頁左側快捷分類、書脊樣式 ===== -->
+<style>
+/* 書脊：拿掉上方橫線；英文直排、字小一點 */
+.book .band{display:none}
+.book .t{font-family:var(--f-body);font-size:12.5px;letter-spacing:.02em;font-weight:600;max-height:150px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.books{min-height:260px}
+.book .obi{bottom:24px!important;height:34px!important}
+.book .t.long{font-size:10.5px}
+.book .t.xlong{font-size:9.5px}
+/* 書頁左側快捷分類 */
+.paper{grid-template-columns:120px minmax(0,1fr) 296px}
+.pnav{position:sticky;top:calc(var(--hh,58px) + 64px);align-self:start;display:flex;flex-direction:column;gap:2px;font-size:13.5px}
+.pnav b{font-size:11.5px;color:var(--muted);font-weight:500;letter-spacing:.08em;margin:0 0 4px 10px}
+.pnav button{border:0;border-left:3px solid transparent;background:none;text-align:left;padding:5px 10px;color:var(--muted);border-radius:0 6px 6px 0}
+.pnav button:hover{background:var(--surface);color:var(--ink)}
+.pnav button[aria-current="true"]{border-left-color:var(--accent);color:var(--accent);background:var(--accent-soft);font-weight:600}
+.pnav button:disabled{opacity:.4;cursor:default}
+[data-nav],[data-sec]{scroll-margin-top:calc(var(--hh,58px) + 64px)}
+@media (max-width:1100px){.paper{grid-template-columns:minmax(0,1fr) 296px}.pnav{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;top:calc(var(--hh,58px) + 50px);z-index:5;background:var(--bg);padding:6px 0;border-bottom:1px solid var(--line)}.pnav b{display:none}.pnav button{border-left:0;border-bottom:3px solid transparent;border-radius:6px 6px 0 0}.pnav button[aria-current="true"]{border-bottom-color:var(--accent)}}
+@media (max-width:900px){.paper{grid-template-columns:1fr}}
+</style>
+<script>
+const NAV=[["top","標題"],["abs","摘要"],["kw","關鍵字"],["fig","實驗"],["disc","討論"],["notes","筆記"],["ref","文獻"]];
+const navEl=k=>document.querySelector(`[data-nav="${k}"],[data-sec="${k}"]`);
+function paperNav(p){return `<nav class="pnav" aria-label="跳到這本書的分類"><b>跳到</b>${NAV.map(([k,n],i)=>`<button type="button" data-goto-sec="${k}" aria-current="${i===0}">${n}</button>`).join("")}</nav>`}
+function navSync(){
+  const nav=document.querySelector(".pnav"); if(!nav) return;
+  const y=(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hh"))||58)+90;
+  let cur="top"; NAV.forEach(([k])=>{const el=navEl(k); if(el&&el.getBoundingClientRect().top<=y) cur=k});
+  if(innerHeight+scrollY>=document.body.scrollHeight-4) cur="ref";
+  nav.querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",String(b.dataset.gotoSec===cur)));
+}
+window.addEventListener("scroll",navSync,{passive:true});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-goto-sec]");if(!b)return;const el=navEl(b.dataset.gotoSec);if(el){el.scrollIntoView({block:"start"});navSync()}});
+// 書脊名稱太長時字縮小一點
+new MutationObserver(()=>document.querySelectorAll(".book .t").forEach(t=>(t.classList.toggle("long",t.textContent.length>12),t.classList.toggle("xlong",t.textContent.length>18)))).observe(document.getElementById("app"),{childList:true,subtree:true});
+</script>
+<!-- ===== 第六輪加的到此 ===== -->
+<!-- ===== 第七輪：圖說與內文的 Fig. N 連到 PDF 那張圖 ===== -->
+<style>.figref{color:var(--accent);border-bottom:1px dashed var(--accent);cursor:pointer}.figref:hover{background:var(--accent-soft)}.capbtn{margin:-4px 0 12px;font-size:12.5px}</style>
+<script>
+/* 圖在 PDF 的第幾頁：用 step1 抓到的圖說頁碼 */
+function figPage(p,n){const c=(tr(p).caps||[]).find(x=>+x[0]===+n);return c?c[1]:null}
+/* 內文裡的「Fig. 2」「Figure 3」變成可以點；只包一層，不加字，選句子寫筆記的位置不受影響 */
+function figLinks(p,html){
+  if(!hasPdfBtn(p)) return html;
+  return html.replace(/(>|^)([^<]*)/g,(m,a,txt)=>a+txt.replace(/\b(Figs?\.?|Figures?)(\s|&nbsp;)?(\d{1,2})(?![\d.])/g,(x,w,sp,n)=>{const pg=figPage(p,n);return pg?`<span class="figref" data-pdfpg="${pg}" title="看第 ${pg} 頁 PDF 上的圖 ${n}">${x}</span>`:x}));
+}
+function capBtn(p,b){
+  if(b[3]!=="fig"||!hasPdfBtn(p)) return "";
+  const m=b[1].match(/^(?:Fig\.?|Figure|FIGURE)\s*(\d+)/); const pg=m?(figPage(p,m[1])||b[2]):b[2];
+  return `<button class="lk capbtn" data-pdfpg="${pg}" type="button">看這張圖（第 ${pg} 頁 PDF）→</button>`;
+}
+</script>
+<!-- ===== 第七輪加的到此 ===== -->
+<!-- ===== 書房新功能（B6）新增到此 ===== -->
+
 <script>
 
 // 圖的分類。類型是從圖說文字判讀的，標示為系統判讀。
@@ -268,8 +1332,20 @@ const $=s=>document.querySelector(s), app=$("#app");
 let view={t:"shelf",by:"topic"}, notes={};
 const startNotes=()=>JSON.parse(JSON.stringify((USING_LIB&&LIB.notes)||{}));
 const NKEY=DEMO?"pl-notes-demo":"pl-notes";
-try{notes=JSON.parse(localStorage.getItem(NKEY)||"null")||startNotes()}catch(e){notes=startNotes()}
-const save=()=>{try{localStorage.setItem(NKEY,JSON.stringify(notes))}catch(e){}};
+// 筆記存哪裡（2026-12-07 B7）：用「開啟書房」（serve.py）打開時，存成論文資料夾裡的「書房存檔.json」；
+// 直接點兩下 HTML 打開時，照舊存在這個瀏覽器裡（換瀏覽器或清除瀏覽資料會不見）。示範站沒有小程式，永遠是後者。
+const SRV=(!DEMO&&typeof window!=="undefined"&&window.PL_SERVER&&location.protocol==="http:")?window.PL_SERVER:null;
+const srvPost=(url,body,headers)=>fetch(url,{method:"POST",headers:Object.assign({"X-PL-Token":SRV.token},headers||{"Content-Type":"application/json"}),body})
+  .then(r=>r.json().catch(()=>({})).then(j=>{if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j}));
+if(SRV&&SRV.state&&SRV.state[NKEY])notes=SRV.state[NKEY];
+else if(SRV)notes=startNotes();
+else{try{notes=JSON.parse(localStorage.getItem(NKEY)||"null")||startNotes()}catch(e){notes=startNotes()}}
+const save=()=>{
+  if(!SRV){try{localStorage.setItem(NKEY,JSON.stringify(notes))}catch(e){}return}
+  srvPost("/api/state",JSON.stringify({[NKEY]:notes})).catch(()=>{const b=$("#banner");
+    b.textContent="⚠ 筆記沒存到：書房的背景程式已經結束了（可能書房分頁關掉太久）。請重新點兩下論文資料夾裡的「開啟書房」，再寫一次。";
+    b.closest(".banner").style.cssText="background:#fde2e1;color:#7a1b16;font-weight:600"});
+};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const src=(id,p,label)=>`<button class="src" data-src="${id}:${p}:${esc(label||"")}">p.${p}</button>`;
 const gap=t=>/未提供|未擷取|未對應/.test(t)?`<span class="gap">${esc(t)}</span>`:esc(t);
@@ -279,7 +1355,7 @@ const val=(v,st)=>gap(v)+(st==="warn"?WARN:"");
 
 function shelves(){
   const by=view.by, g={};
-  P.forEach(p=>{const k=by==="topic"?p.topic:by==="journal"?p.journal:by==="year"?String(p.year):p.species;(g[k]=g[k]||[]).push(p)});
+  shelfList().forEach(p=>{const k=by==="topic"?p.topic:by==="journal"?p.journal:by==="year"?String(p.year):p.species;(g[k]=g[k]||[]).push(p)});
   return Object.entries(g);
 }
 function renderShelf(){
@@ -293,12 +1369,12 @@ function renderShelf(){
   </div>
   <div class="bar"><span>書架排列依據</span>
     <div class="seg">${segs.map(([k,n])=>`<button type="button" data-by="${k}" aria-current="${view.by===k}">${n}</button>`).join("")}</div>
+    ${stFilterSeg()}
     <span style="margin-left:auto">${P.length} 本書 · ${P.reduce((n,p)=>n+p.exps.length,0)} 個實驗 · ${FIGS.length} 個圖面板 · ${DEMO?"全部是虛構示範資料":"全部來自你的 PDF"}</span></div>
+  ${shelfLegend()}${pinnedShelf()}${shelfEmpty()}
   ${shelves().map(([k,ps])=>`
     <div class="shelf"><div class="shelf-head"><h2>${esc(k)}</h2><span>${ps.length} 本</span></div>
-    <div class="shelf-body"><div class="books">${ps.map(p=>`
-      <button class="book" data-open="${p.id}" style="background:${p.color};height:${150+p.exps.length*4}px" title="${esc(p.title)}">
-        <span class="band"></span><span class="t">${esc(p.zh)}</span><span class="y">${p.year}</span></button>`).join("")}
+    <div class="shelf-body"><div class="books">${ps.map(bookBtn).join("")}
     </div></div><div class="plank"></div></div>`).join("")}
   <p class="hint">書的高度對應擷取到的實驗數量，這是為了讓你一眼看出哪本資訊比較多，不代表論文品質。</p>`;
 }
@@ -319,9 +1395,9 @@ function renderPaper(id){
   // 這本和別本共同做過的實驗（用實驗名稱比對，純字串比較，不猜）
   const mine=new Set(p.exps.map(e=>e.n));
   const shared=[...new Set(P.filter(x=>x.id!==p.id).flatMap(x=>x.exps.map(e=>e.n)))].filter(n=>mine.has(n));
-  app.innerHTML=`<button class="back" data-back>← 回書架</button>
-  <div class="paper"><div>
-    <div class="ph">
+  app.innerHTML=`${paperTop(p)}
+  <div class="paper">${paperNav(p)}<div>
+    <div class="ph" data-nav="top">
       <span class="jtag" style="background:${p.color}">${esc(p.journal)}</span>
       <h1>${esc(p.title)}</h1>
       <dl class="meta">
@@ -331,13 +1407,15 @@ function renderPaper(id){
         <dt>期刊出處</dt><dd>${esc(p.journal)} ${esc(p.cite)}，${esc(p.date)}${src(p.id,p.jp,"期刊卷期")}</dd>
         <dt>DOI</dt><dd class="mono">${esc(p.doi)}${src(p.id,p.jp,"DOI")}</dd>
         <dt>實驗物種</dt><dd>${esc(p.species)}</dd>
+        ${spineRow(p)}
       </dl>
+      ${origRow(p)}
     </div>
-    <section class="blk"><h2>摘要</h2>
+    <section class="blk" data-nav="abs"><h2>摘要</h2>
       <p class="abs">${esc(p.abs)}${src(p.id,1,"摘要")}</p>
       <p class="hint">${esc(p.absNote)}</p>
     </section>
-    <section class="blk"><h2>關鍵字</h2>
+    <section class="blk" data-nav="kw"><h2>關鍵字</h2>
       <p class="hint" style="margin-bottom:11px">關鍵字分四層，每一層標清楚是誰給的。層級越上面越接近「作者本人的話」，越下面越是系統或第三方整理的。</p>
       ${p.kwT.map(t=>`<div class="tier tier-${t.lv}">
         <div class="tier-h"><span class="lv">${t.lv}</span><b>${esc(t.n)}</b><span class="hint">來源：${esc(t.src)}</span></div>
@@ -346,10 +1424,12 @@ function renderPaper(id){
         ${t.note?`<p class="hint" style="margin:7px 0 0">${esc(t.note)}</p>`:""}
       </div>`).join("")}
     </section>
-    <section class="blk"><h2>做了哪些實驗（${p.pending?"尚未擷取":p.exps.length+" 項"}）</h2>
+    <section class="blk" data-sec="fig"><h2 class="hx">做了哪些實驗（${p.pending?"尚未擷取":p.exps.length+" 項"}）${chkBtn("fig",figFlags(p),tr(p).caps.length)}</h2>
+      ${RS.open.fig?editFig(p):""}
       ${p.pending?`<p class="gap" style="display:block;padding:10px 12px">這本書目前只有書目和參考文獻，<b>實驗與條件還沒擷取</b>。需要 AI 那一步（照 EXTRACT_PROMPT.md），做完再跑一次 run.py。這不代表這篇沒有做實驗。</p>`:""}
+      ${!p.pending&&!p.exps.length?`<p class="hint" style="margin:0">這篇沒有實驗（理論性或綜述文章）。</p>`:""}
       ${p.exps.map(e=>`<div class="exp">
-        <div class="exp-h"><h3>${esc(e.n)}</h3><span class="en">${esc(e.en)}${src(p.id,e.p,e.n+"：方法")}</span></div>
+        <div class="exp-h"><h3>${esc(e.n)}</h3>${cmpBtn(p,p.exps.indexOf(e))}<span class="en">${esc(e.en)}${src(p.id,e.p,e.n+"：方法")}</span></div>
         <div class="exp-b">
           <div class="ani">${e.ani.map(([k,v,st])=>`<span><b>${esc(k)}</b>${val(v,st)}</span>`).join("")}</div>
           <table class="cond"><tbody>${e.cond.map(([k,v,st])=>`<tr><td>${esc(k)}</td><td>${val(v,st)}</td></tr>`).join("")}</tbody></table>
@@ -357,18 +1437,12 @@ function renderPaper(id){
           ${figBlock(p.id,e.n)}
         </div></div>`).join("")}
     </section>
-    <section class="blk"><h2>討論</h2><p class="abs">${esc(p.disc)}${src(p.id,p.dp,"討論")}</p></section>
-    <section class="blk"><h2>參考文獻</h2>
-      <div class="stats">
-        <div><b>${p.refStat.total}</b><span>原文條數</span></div>
-        <div><b>${p.refStat.parsed}</b><span>成功拆出</span></div>
-        <div><b>${p.refStat.pmid}</b><span>有${p.fictional?"編號":" PMID"}</span></div>
-        <div><b>${p.refStat.fail.length}</b><span>擷取失敗</span></div>
-      </div>
-      <p style="font-size:14px;margin:12px 0 0">引用格式：<b>${esc(p.refStat.style)}</b>
-        <span class="${p.refStat.ok?"tagin":"gap"}">${p.refStat.ok?"引用位置可靠":"引用位置僅供參考"}</span></p>
-      <p class="hint">${esc(p.refStat.styleNote)}</p>
-      <p style="margin:13px 0 0"><button class="btn" data-refs="${p.id}" type="button">看完整分析：誰被引用最多次、在哪裡被引用 →</button></p>
+    ${discSection(p)}
+    ${noteSummary(p)}
+    <section class="blk" data-sec="ref"><h2 class="hx">參考文獻${chkBtn("ref",refFlags(p),tr(p).refs.length)}</h2>
+      ${citedByLine(p)}
+      ${RS.open.ref?editRef(p):""}
+      ${refList(p)}
       <p class="hint">${esc(p.refNote)}</p>
     </section>
   </div>
@@ -412,6 +1486,7 @@ function matches(p,q,scope){
   return hit;
 }
 function renderSearch(q0,scope){
+  if(scope==="full") return renderFull(q0.trim());
   const q=q0.toLowerCase().trim();
   const found=P.map(p=>({p,hit:matches(p,q,scope)})).filter(x=>x.hit.length);
   const expMatch=found.map(({p,hit})=>({p,exps:[...new Set(hit.filter(h=>h.exp).map(h=>h.exp))]})).filter(x=>x.exps.length);
@@ -614,10 +1689,14 @@ function render(){
   else if(view.t==="paper")renderPaper(view.id);
   else if(view.t==="search")renderSearch(view.q,view.scope);
   else if(view.t==="refs")renderRefs(view.id);
-  else if(view.t==="figs")renderFigs(view.ty);
+  else if(view.t==="figs")(RS.xmode==="type"?renderFigsTabbed(view.ty):renderExpCat());
   else if(view.t==="pubmed")renderPubmed();
+  else if(view.t==="read")renderRead(view.id);
+  else if(view.t==="cmp")renderCmp();
   else renderGraph();
   window.scrollTo(0,0);
+  if(view.t==="read")afterRead();
+  if(typeof drawTray==="function")drawTray();
 }
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-by]");if(b){view.by=b.dataset.by;render();return}
@@ -660,7 +1739,7 @@ function showSrc(d){
   <span class="pg">${esc(paper.journal)} ${paper.year} · 原文第 ${p} 頁</span>
   <div class="box">系統是從這份 PDF 的第 ${p} 頁讀到這筆資料的。沒有改寫數字，也沒有從別的地方補。</div>
   <p class="hint">示範版只標到頁碼。正式版會直接把 PDF 翻到這一頁、把對應的那幾行反白起來，讓你一秒確認系統有沒有讀錯 — 因為擷取一定會有讀錯的時候，你要能馬上抓到。</p>
-  <div class="actions"><button class="btn g" data-close type="button">知道了</button></div>`;
+  <div class="actions"><button class="btn g" data-close type="button">知道了</button>${T[paper.ident]?`<button class="btn" data-readpg="${id}:${p}" type="button">在原文裡看第 ${p} 頁</button>`:""}</div>`;
   $("#ov").hidden=false;
 }
 $("#sf").addEventListener("submit",e=>{e.preventDefault();const q=$("#q").value.trim();if(!q)return;view={t:"search",q,scope:$("#scope").value,by:view.by};render()});
@@ -684,6 +1763,151 @@ if(DEMO){
 }else{
   $("#banner").textContent="尚未產生書房：這是樣板，裡面沒有論文資料。下面說明怎麼產生。";
 }
+// ===== 加入論文、筆記存檔（2026-12-07 B7 做法 A）=====
+// 用「開啟書房」打開（SRV 有值）：可以拖 PDF 進來、按「＋ 加入論文」選檔，筆記存成檔案。
+// 直接點兩下 HTML 打開：按鈕只說明要改用「開啟書房」，並可把這個瀏覽器裡的筆記下載成檔案帶過去。
+// 示範站：按鈕照樣出現，按了（或把 PDF 拖進來）只說明實際使用時怎麼加，不會上傳。
+if(DEMO){
+  const addb=$("#addbtn");addb.hidden=false;
+  const demoAdd=()=>{$("#md").innerHTML=`<h2>加入論文</h2>
+    <div class="box">這是<b>示範站</b>，不能真的加入論文。</div>
+    <p style="font-size:14px">實際使用時：把 PDF <b>拖到書房視窗的任何地方</b>，或按「選擇 PDF」（可以一次選好幾個）。系統會把 PDF 存進你的論文資料夾，自動整理（抽文字、查 PubMed、找參考文獻和圖說），整理好書架上就多一本書。</p>
+    <p class="hint">實驗與條件不會自動填，新書會先標「只有書目與參考文獻」。</p>
+    <div class="actions"><span class="btn" aria-disabled="true" title="示範站不能用" style="opacity:.5;cursor:not-allowed">選擇 PDF（示範站不能用）</span><button class="btn g" data-close type="button">知道了</button></div>`;$("#ov").hidden=false};
+  addb.addEventListener("click",demoAdd);
+  document.addEventListener("dragover",e=>{if([...(e.dataTransfer.types||[])].includes("Files"))e.preventDefault()});
+  document.addEventListener("drop",e=>{if(!e.dataTransfer.files.length)return;e.preventDefault();demoAdd()});
+}
+if(!DEMO&&(SRV||USING_LIB)){
+  const addb=$("#addbtn");addb.hidden=false;
+  if(SRV)$("#banner").textContent+=" 筆記會存成論文資料夾裡的「書房存檔.json」。";
+  else if(USING_LIB)$("#banner").textContent+=" 筆記目前只存在這個瀏覽器裡（換瀏覽器或清除瀏覽資料會不見）；改用論文資料夾裡的「開啟書房」打開，筆記就會存成檔案。";
+  const noteCount=n=>Object.values(n||{}).reduce((s,a)=>s+(Array.isArray(a)?a.length:0),0);
+  // 匯入的標記：跟現有的合在一起，不覆蓋（已讀、置頂取聯集；書脊名稱、確認、收藏只補沒有的；原文筆記補沒有的）
+  const b6Merge=inc=>{if(!inc||typeof inc!=="object")return 0;let added=0;
+    (inc.read||[]).forEach(x=>{if(!RS.read.has(x)){RS.read.add(x);added++}});
+    (inc.pin||[]).forEach(x=>{if(!RS.pin.has(x)){RS.pin.add(x);added++}});
+    [[SPN,inc.spine],[SPA,inc.spa],[RS.conf,inc.conf],[RS.dsv,inc.dsv]].forEach(([to,from])=>Object.entries(from||{}).forEach(([k,v])=>{if(!(k in to)){to[k]=v;added++}}));
+    const sig=n=>JSON.stringify([n.pid,n.blk,n.kind,n.s,n.e,n.text]);const have=new Set(RN.map(sig));
+    (inc.rn||[]).forEach(n=>{if(!have.has(sig(n))){RN.push(Object.assign({},n,{id:rnSeq++}));added++}});
+    return added};
+  const mergeNotes=inc=>{let added=0;
+    Object.entries(inc||{}).forEach(([pid,arr])=>{if(!Array.isArray(arr))return;const cur=(notes[pid]=notes[pid]||[]);
+      const seen=new Set(cur.map(x=>JSON.stringify(x)));arr.forEach(x=>{const k=JSON.stringify(x);if(!seen.has(k)){cur.push(x);seen.add(k);added++}})});
+    return added};
+  const modal=h=>{$("#md").innerHTML=h;$("#ov").hidden=false};
+  function showAdd(msg){
+    if(!SRV){
+      const mine=noteCount(notes)-noteCount(startNotes())+(b6Has(b6Dump())?1:0);
+      modal(`<h2>加入論文</h2>
+      <p style="font-size:14px">直接點兩下打開的書房不能加論文，也不能把筆記存成檔案（網頁本身不能寫檔）。</p>
+      <div class="box">請點兩下<b>論文資料夾</b>裡的「<b>開啟書房</b>」。它會在背景開一個只有這台電腦連得到的小程式（看不到視窗），瀏覽器自動打開書房；之後把 PDF 拖進書房就好。書房關掉後，小程式會自己結束。</div>
+      ${mine>0?`<p style="font-size:14px;margin:12px 0 4px"><b>搬筆記</b>：這個瀏覽器裡有你寫的筆記或標記（已讀、置頂、書脊名稱、原文筆記、收藏）。改用「開啟書房」之前，先下載成檔案，打開後在「＋ 加入論文」裡按「匯入舊筆記」。</p>
+      <div class="actions" style="justify-content:flex-start"><button class="btn" id="expn" type="button">下載筆記檔</button></div>`:""}
+      <div class="actions"><button class="btn g" data-close type="button">知道了</button></div>`);
+      const ex=$("#expn");if(ex)ex.addEventListener("click",()=>{
+        const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({[NKEY]:notes,[B6KEY]:b6Dump()},null,1)],{type:"application/json"}));
+        a.download="書房筆記_匯出.json";document.body.appendChild(a);a.click();a.remove()});
+      return;
+    }
+    modal(`<h2>加入論文</h2>
+    ${msg?`<div class="box" style="background:#fde2e1;color:#7a1b16">${esc(msg)}</div>`:""}
+    <p style="font-size:14px">把 PDF <b>拖到這個視窗的任何地方</b>，或按「選擇 PDF」（可以一次選好幾個）。</p>
+    <p class="hint">PDF 會存進論文資料夾（${esc(SRV.papers||"")}），系統接著自動整理、更新書架。<b>實驗與條件不會自動填</b>，新書會標「只有書目與參考文獻」，要另外請 AI 或人照規則填。</p>
+    <div class="actions"><label class="btn" style="cursor:pointer">選擇 PDF<input id="pickpdf" type="file" accept=".pdf,application/pdf" multiple hidden></label>
+      <button class="btn g" data-close type="button">關閉</button></div>
+    <p class="hint" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">之前直接點兩下打開時寫的筆記（存在瀏覽器裡的），下載成檔案後可以在這裡
+      <label style="color:var(--accent);cursor:pointer;text-decoration:underline">匯入舊筆記<input id="impn" type="file" accept=".json,application/json" hidden></label>，不會覆蓋現有的筆記。</p>`);
+    $("#pickpdf").addEventListener("change",e=>addFiles(e.target.files));
+    $("#impn").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;
+      try{const j=JSON.parse(await f.text());const n=mergeNotes(j[NKEY]||(j[B6KEY]?{}:j))+b6Merge(j[B6KEY]);save();b6Save();
+        modal(`<h2>匯入舊筆記</h2><div class="box">加入了 ${n} 則筆記${n?"":"（都已經有了，沒有重複加）"}，已存成檔案。</div>
+        <div class="actions"><button class="btn" type="button" onclick="location.reload()">好</button></div>`)}
+      catch(err){showAdd("這個檔案讀不懂，請選「書房筆記_匯出.json」。")}});
+  }
+  async function addFiles(files){
+    const list=[...files];const bad=list.filter(f=>!/\.pdf$/i.test(f.name)).map(f=>f.name);
+    const pdfs=list.filter(f=>/\.pdf$/i.test(f.name));
+    if(!pdfs.length){showAdd("只收 PDF 檔"+(bad.length?"（這些沒收："+bad.join("、")+"）":"")+"。");return}
+    const lines=[];bad.forEach(n=>lines.push("✗ "+n+"：不是 PDF，沒收"));
+    modal(`<h2>加入論文</h2><p style="font-size:14px" id="upst">正在存進論文資料夾……</p><pre id="uplog" style="white-space:pre-wrap;font-size:12px;max-height:300px;overflow:auto;background:var(--surface-2);padding:8px;border-radius:6px"></pre><div class="actions" id="upact"></div>`);
+    const show=()=>{const L=$("#uplog");if(L){L.textContent=lines.join("\n");L.scrollTop=L.scrollHeight}};
+    let ok=0;
+    for(const f of pdfs){
+      try{await srvPost("/api/upload",f,{"X-File-Name":encodeURIComponent(f.name)});lines.push("✓ "+f.name+"：已存進資料夾");ok++}
+      catch(err){lines.push("✗ "+f.name+"："+err.message)}
+      show();
+    }
+    if(!ok){$("#upst").textContent="沒有加入任何論文。";$("#upact").innerHTML=`<button class="btn g" data-close type="button">關閉</button>`;return}
+    $("#upst").textContent="整理中（抽文字、查 PubMed、重建書房），一篇大約幾十秒，請先不要關掉書房……";
+    const head=lines.slice();
+    const poll=async()=>{
+      let j;try{j=await (await fetch("/api/job",{headers:{"X-PL-Token":SRV.token}})).json()}catch(e){$("#upst").textContent="連不到書房的背景程式，它可能已經結束了。請重新點兩下論文資料夾裡的「開啟書房」。";return}
+      lines.length=0;lines.push(...head,"",...(j.log||[]));show();
+      if(j.state==="running"){setTimeout(poll,1000);return}
+      $("#upst").innerHTML=j.state==="done"?"<b>完成。</b>新的書會出現在書架上（標「只有書目與參考文獻」）。":"<b>整理時出了問題</b>，上面是程式的訊息；PDF 已經存進資料夾，可以重新點兩下「開啟書房」再試。";
+      $("#upact").innerHTML=`<button class="btn" type="button" onclick="location.reload()">看新的書架</button>`;
+    };
+    setTimeout(poll,800);
+  }
+  addb.addEventListener("click",()=>showAdd());
+  if(SRV){
+    let depth=0;
+    document.addEventListener("dragenter",e=>{if([...(e.dataTransfer.types||[])].includes("Files")){depth++;document.body.classList.add("dropping")}});
+    document.addEventListener("dragleave",()=>{if(--depth<=0){depth=0;document.body.classList.remove("dropping")}});
+    document.addEventListener("dragover",e=>{if([...(e.dataTransfer.types||[])].includes("Files"))e.preventDefault()});
+    document.addEventListener("drop",e=>{if(!e.dataTransfer.files.length)return;e.preventDefault();depth=0;document.body.classList.remove("dropping");addFiles(e.dataTransfer.files)});
+    // 書房開著時每隔一陣子告訴背景程式「還開著」；分頁關掉時說一聲，背景程式就會自己結束（2026-12-08）
+    const alive=()=>fetch("/api/alive",{method:"POST",headers:{"X-PL-Token":SRV.token}}).catch(()=>{});
+    setInterval(alive,(SRV.alive||20)*1000);
+    document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")alive()});
+    window.addEventListener("pagehide",()=>{try{navigator.sendBeacon("/api/bye?t="+encodeURIComponent(SRV.token))}catch(e){}});
+    // 打開書房時背景正在整理新放進資料夾的論文：上方提示；整理好讓你自己按「更新書架」，不會突然跳頁
+    if(SRV.busy&&(SRV.new||[]).length){
+      const nb=document.createElement("div");nb.className="banner";nb.id="buildbar";
+      nb.innerHTML=`<div class="wrap">正在整理新放進資料夾的 ${SRV.new.length} 篇論文（${esc(SRV.new.slice(0,3).join("、"))}${SRV.new.length>3?"…":""}），一篇大約幾十秒。整理好會在這裡告訴你。</div>`;
+      $("#app").before(nb);
+      const poll=async()=>{let j;try{j=await (await fetch("/api/job",{headers:{"X-PL-Token":SRV.token}})).json()}catch(e){return}
+        if(j.state==="running"){setTimeout(poll,2000);return}
+        nb.innerHTML=j.state==="done"?`<div class="wrap"><b>新論文整理好了。</b> <button class="btn" type="button" onclick="location.reload()">更新書架</button></div>`
+          :`<div class="wrap"><b>整理新論文時出了問題。</b>PDF 還在資料夾裡，下次打開書房會再試一次。詳細訊息在論文資料夾的 out 裡的「書房執行紀錄.txt」。</div>`};
+      setTimeout(poll,2000);
+    }
+  }
+}
+// ===== 書房新功能的存檔（2026-12-08）=====
+// 已讀、置頂、書脊名稱、原文筆記、討論的收藏／分類／筆記、校對的「確定」。
+// 跟右側「我的筆記」一樣：用「開啟書房」打開時存進論文資料夾的「書房存檔.json」；
+// 直接點兩下 HTML 打開（和示範站）時存在這個瀏覽器裡。
+const B6KEY=DEMO?"pl-b6-demo":"pl-b6";
+const b6Dump=()=>({read:[...RS.read],pin:[...RS.pin],conf:RS.conf,spine:SPN,spa:SPA,rn:RN,rnSeq,dsv:RS.dsv,seeded:b6Seeded});
+const b6Has=s=>!!s&&((s.read||[]).length||(s.pin||[]).length||(s.rn||[]).length||Object.keys(s.spine||{}).length||Object.keys(s.conf||{}).length||Object.keys(s.dsv||{}).length);
+function b6Apply(s){
+  RS.read=new Set(s.read||[]); RS.pin=new Set(s.pin||[]);
+  Object.keys(RS.conf).forEach(k=>delete RS.conf[k]); Object.assign(RS.conf,s.conf||{});
+  Object.keys(SPN).forEach(k=>delete SPN[k]); Object.assign(SPN,s.spine||{});
+  Object.keys(SPA).forEach(k=>delete SPA[k]); Object.assign(SPA,s.spa||{});
+  b6Seeded=!!s.seeded||(s.rn||[]).length>0;
+  RN.length=0; (s.rn||[]).forEach(n=>RN.push(n));
+  rnSeq=Math.max(s.rnSeq||1,RN.reduce((a,n)=>Math.max(a,(+n.id||0)+1),1));
+  Object.keys(RS.dsv).forEach(k=>delete RS.dsv[k]); Object.assign(RS.dsv,s.dsv||{});
+}
+let b6Loaded=false, b6Seeded=false;
+try{const s=SRV?(SRV.state||{})[B6KEY]:JSON.parse(localStorage.getItem(B6KEY)||"null"); if(s&&typeof s==="object"){b6Apply(s);b6Loaded=true}}catch(e){}
+let b6Last=JSON.stringify(b6Dump());
+// 新上架的書取好書脊名稱就存起來，之後固定（存在哪裡跟上面一樣）
+if(assignSpines()) setTimeout(b6Save,0);
+function b6Save(){
+  const s=JSON.stringify(b6Dump()); if(s===b6Last) return; b6Last=s;
+  if(!SRV){try{localStorage.setItem(B6KEY,s)}catch(e){}return}
+  srvPost("/api/state",JSON.stringify({[B6KEY]:JSON.parse(s)})).catch(()=>{b6Last="";const b=$("#banner");
+    b.textContent="⚠ 剛剛的變更沒存到：書房的背景程式已經結束了（可能書房分頁關掉太久）。請重新點兩下論文資料夾裡的「開啟書房」，再做一次。";
+    b.closest(".banner").style.cssText="background:#fde2e1;color:#7a1b16;font-weight:600"});
+}
+// 任何點按、送出、按 Enter 之後，有變才存（沒變不會送出）
+["click","submit","change"].forEach(ev=>document.addEventListener(ev,()=>setTimeout(b6Save,0)));
+document.addEventListener("keydown",e=>{if(e.key==="Enter")setTimeout(b6Save,0)});
+window.addEventListener("pagehide",b6Save);
 $("#brand").addEventListener("click",()=>{view={t:"shelf",by:view.by};render()});
 render();
 </script>
